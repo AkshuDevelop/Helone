@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.helone.data.AppThemeMode
 
 private val LightColorScheme = lightColorScheme(
     primary = Color(0xFF0B57D0),
@@ -77,17 +78,42 @@ private val HeloneTypography = Typography()
  */
 @Composable
 fun HeloneTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val effectiveDark = when (themeMode) {
+        AppThemeMode.AMOLED_BLACK -> true
+        AppThemeMode.LIGHT_WHITE -> false
+        AppThemeMode.SYSTEM -> darkTheme
+    }
+    val colorScheme = when (themeMode) {
+        AppThemeMode.AMOLED_BLACK -> DarkColorScheme.copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF000000),
+            surfaceVariant = Color(0xFF121212),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF0A0A0A),
+            surfaceContainer = Color(0xFF101010),
+            surfaceContainerHigh = Color(0xFF161616),
+            surfaceContainerHighest = Color(0xFF1C1C1C)
+        )
+        AppThemeMode.LIGHT_WHITE -> LightColorScheme.copy(
+            background = Color(0xFFFFFFFF),
+            surface = Color(0xFFFFFFFF),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFF9F9F9),
+            surfaceContainer = Color(0xFFF3F3F3)
+        )
+        AppThemeMode.SYSTEM -> when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                if (effectiveDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            effectiveDark -> DarkColorScheme
+            else -> LightColorScheme
         }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
     }
 
     val view = LocalView.current
@@ -95,8 +121,8 @@ fun HeloneTheme(
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
-            insetsController.isAppearanceLightNavigationBars = !darkTheme
+            insetsController.isAppearanceLightStatusBars = !effectiveDark
+            insetsController.isAppearanceLightNavigationBars = !effectiveDark
         }
     }
 

@@ -87,8 +87,8 @@ Riding a motorcycle with a full-face helmet and Bluetooth headset makes touching
   - **Stage 2 (VAD + ASR Verification)**: Phonetic & transcript verification via `WakePhoneticMatcher` and `FusionScorer` to eliminate false triggers from wind or exhaust noise.
   - **Three Wake Modes**: `KWS`, `VAD_ASR`, or `BOTH` (dual-stage fusion).
 - **Dual ASR Backends**:
+  - **NeMo Parakeet TDT-CTC 110M** (`int8`, default) for fast, low-latency transducer decoding.
   - **Whisper `base.en`** (`encoder.int8.onnx`, `decoder.int8.onnx`) for high-accuracy general transcription.
-  - **NeMo Parakeet TDT-CTC 110M** (`int8`) for fast, low-latency transducer decoding.
 - **Helmet-Tuned Audio Front-End (`HelmetAudioPreprocessor`)**:
   - Configurable High-Pass Filter (HPF) to strip low-frequency wind rumble.
   - Optional Notch Filter to suppress engine/exhaust resonance.
@@ -170,7 +170,9 @@ Bluetooth Headset Mic (16 kHz Mono PCM)
    - `"music mode"`, `"hifi mode"` → `MusicMode`
 6. **Song / Genre Search**:
    - `"play some Hindi song"`, `"play Punjabi song"` → `PlayMediaQuery`.
-7. **App Launching**:
+7. **System & Rider Controls (`SystemControlAction`)**:
+   - Media volume (`"volume up"`, `"volume down"`), battery & time readouts, Google Maps navigation, Gemini launch, and flashlight toggle.
+8. **App Launching**:
    - `"open <app>"`, `"switch to <app>"`, `"launch <app>"` (e.g., `"Open Maps"`, `"Open Instagram for me"`, `"Switch to WhatsApp"`) → `LaunchApp` via `FuzzyAliasMatcher`.
 
 ---
@@ -184,7 +186,7 @@ All parameters below are persisted in `HeloneSettings` (`SharedPreferences`: `he
 | Parameter | Default | Range / Options | Description & Tuning Guidance |
 | :--- | :--- | :--- | :--- |
 | `wakeMode` | `VAD_ASR` | `KWS`, `VAD_ASR`, `BOTH` | Selects Stage 1 only, Stage 2 only, or dual-stage fusion. Use `BOTH` for maximum false-trigger rejection in high wind. |
-| `asrBackend` | `WHISPER` | `WHISPER`, `PARAKEET` | `WHISPER` (`base.en`) offers higher accuracy on accents/noisy speech; `PARAKEET` (110M TDT-CTC) offers lower latency. |
+| `asrBackend` | `PARAKEET` | `PARAKEET`, `WHISPER` | `PARAKEET` (110M TDT-CTC) offers lower latency; `WHISPER` (`base.en`) offers higher accuracy on accents/noisy speech. |
 | `stage1Threshold` | `0.001f` (init `0.01f`) | `0.001f` – `0.50f` | Stage 1 KWS energy/activation threshold. Lower values increase sensitivity in quiet helmets; raise if wind triggers Stage 1 too often. |
 | `stage1KeywordScore` | `3.0f` (init `2.0f`) | `0.5f` – `10.0f` | Minimum KWS keyword score required to pass Stage 1. |
 | `stage2AcceptThreshold` | `0.65f` | `0.45f` – `0.90f` | Minimum fused confidence required to accept a wake trigger. |
@@ -218,6 +220,16 @@ A trigger is **accepted** only when `fused >= effectiveThreshold` **and** `asrMa
 | `voiceAlwaysSco` | `false` | `true` / `false` | Forces Bluetooth HFP/SCO microphone link to stay open continuously (higher battery/lower audio quality, zero wake-up lag). |
 | `adaptiveSpeedThresholdKmh` | `35f` km/h | `10f` – `120f` | Speed threshold used by `AdaptiveScoStateMachine` to switch audio routing profiles while riding. |
 | `adaptiveParkedIdleMinutes` | `3` min | `1` – `30` | Idle timeout when parked before releasing SCO back to A2DP hi-fi music mode. |
+
+### Voice Feedback, NLU & UI Preferences
+
+| Parameter | Default | Range / Options | Description |
+| :--- | :--- | :--- | :--- |
+| `ttsSpeechRate` | `1.0f` | `0.8f` – `1.4f` | Speech rate for spoken TTS confirmations. |
+| `spokenConfirmations` | `true` | `true` / `false` | Enables or mutes spoken TTS feedback after executing commands. |
+| `contactMatchThreshold` | `0.62f` | `0.45f` – `0.85f` | Fuzzy matching threshold for `ContactResolver` when calling contacts. |
+| `commandCaptureTimeoutSec` | `6` sec | `4` – `12` sec | Maximum listening window after wake before timing out. |
+| `themeMode` | `SYSTEM` | `SYSTEM`, `AMOLED_BLACK`, `LIGHT_WHITE` | App theme mode (includes battery-saving AMOLED Black for OLED dashboards). |
 
 ### Dataset & Storage Controls
 

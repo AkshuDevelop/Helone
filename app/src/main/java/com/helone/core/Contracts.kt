@@ -46,6 +46,14 @@ sealed class VoiceIntent {
     data class PlayQuery(val query: String) : VoiceIntent()
     data object StayListening : VoiceIntent()
     data object MusicMode : VoiceIntent()
+    data object VolumeUp : VoiceIntent()
+    data object VolumeDown : VoiceIntent()
+    data object MuteMedia : VoiceIntent()
+    data object BatteryStatus : VoiceIntent()
+    data object CurrentTime : VoiceIntent()
+    data class NavigateTo(val destination: String) : VoiceIntent()
+    data object OpenGemini : VoiceIntent()
+    data class ToggleFlashlight(val enabled: Boolean) : VoiceIntent()
     data object Cancel : VoiceIntent()
     data object Unknown : VoiceIntent()
 }
@@ -163,7 +171,7 @@ interface DeviceActionRunner {
 data class AgentUiState(
     val isServiceRunning: Boolean = false,
     val agentState: AgentState = AgentState.IDLE,
-    val rideMode: RideMode = RideMode.EARBUD_TAP_HIFI,
+    val rideMode: RideMode = RideMode.WAKE_WORD_SCO,
     val lastTranscript: String = "",
     val lastAction: String = "",
     val btHeadsetConnected: Boolean = false,

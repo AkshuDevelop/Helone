@@ -78,7 +78,9 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            HeloneTheme {
+            com.helone.data.HeloneSettingsStore.init(this)
+            val settings by com.helone.data.HeloneSettingsStore.settings.collectAsState()
+            HeloneTheme(themeMode = settings.themeMode) {
                 val uiState by HeloneStateStore.uiState.collectAsState()
                 HeloneScreen(
                     uiState = uiState,
@@ -192,7 +194,7 @@ private fun HeloneScreen(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Rounded.Bluetooth, contentDescription = null) },
-                    label = { Text("Debug") }
+                    label = { Text("Settings") }
                 )
             }
         }

@@ -589,6 +589,7 @@ class VoiceAgentForegroundService : Service() {
 
     private fun setupMediaSession() {
         val session = MediaSession(this, MEDIA_SESSION_TAG)
+        val tapTimestamps = ArrayDeque<Long>()
         session.setCallback(object : MediaSession.Callback() {
             override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                 val keyEvent: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -599,11 +600,30 @@ class VoiceAgentForegroundService : Service() {
                 }
 
                 val keyCode = keyEvent?.keyCode ?: return false
+                if (keyEvent.action == KeyEvent.ACTION_DOWN) {
+                    HeloneStateStore.appendLog("MediaKey: keyCode=$keyCode")
+                }
                 if (keyCode == KeyEvent.KEYCODE_VOICE_ASSIST || keyCode == KeyEvent.KEYCODE_SEARCH) {
                     if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
                         launchEarbudTrigger()
                     }
                     return true
+                }
+
+                if (keyCode == KeyEvent.KEYCODE_HEADSETHOOK &&
+                    keyEvent.action == KeyEvent.ACTION_DOWN &&
+                    keyEvent.repeatCount == 0
+                ) {
+                    val now = System.currentTimeMillis()
+                    tapTimestamps.addLast(now)
+                    while (tapTimestamps.isNotEmpty() && now - tapTimestamps.first() > 900L) {
+                        tapTimestamps.removeFirst()
+                    }
+                    if (tapTimestamps.size >= 3) {
+                        tapTimestamps.clear()
+                        launchEarbudTrigger()
+                        return true
+                    }
                 }
 
                 // Leave PLAY_PAUSE, NEXT, PREVIOUS, etc. untouched for BitChord / Mochy.

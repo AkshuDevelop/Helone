@@ -75,7 +75,8 @@ class HeloneDeviceActionRunner(
     private val appLauncher: AppLauncherAction,
     private val callControl: CallControlAction,
     private val callContact: CallContactAction,
-    private val mediaControl: MediaControlAction
+    private val mediaControl: MediaControlAction,
+    private val systemControl: SystemControlAction? = null
 ) : DeviceActionRunner {
 
     override suspend fun execute(intent: VoiceIntent): ActionResult = when (intent) {
@@ -93,6 +94,14 @@ class HeloneDeviceActionRunner(
         is VoiceIntent.PlayQuery -> mediaControl.playQuery(intent.query)
         VoiceIntent.StayListening -> ActionResult(success = true, spokenFeedback = "Stay listening", message = "Stay listening")
         VoiceIntent.MusicMode -> ActionResult(success = true, spokenFeedback = "Music mode", message = "Music mode")
+        VoiceIntent.VolumeUp -> systemControl?.volumeUp() ?: systemUnavailable("Volume up")
+        VoiceIntent.VolumeDown -> systemControl?.volumeDown() ?: systemUnavailable("Volume down")
+        VoiceIntent.MuteMedia -> systemControl?.muteMedia() ?: systemUnavailable("Mute media")
+        VoiceIntent.BatteryStatus -> systemControl?.batteryStatus() ?: systemUnavailable("Battery status")
+        VoiceIntent.CurrentTime -> systemControl?.currentTime() ?: systemUnavailable("Current time")
+        is VoiceIntent.NavigateTo -> systemControl?.navigateTo(intent.destination) ?: systemUnavailable("Navigation")
+        VoiceIntent.OpenGemini -> systemControl?.openGemini() ?: systemUnavailable("Gemini")
+        is VoiceIntent.ToggleFlashlight -> systemControl?.toggleFlashlight(intent.enabled) ?: systemUnavailable("Flashlight")
         VoiceIntent.Cancel -> ActionResult(
             success = true,
             spokenFeedback = "Cancelled",
@@ -104,4 +113,10 @@ class HeloneDeviceActionRunner(
             message = "Unknown command"
         )
     }
+
+    private fun systemUnavailable(feature: String) = ActionResult(
+        success = false,
+        spokenFeedback = "$feature is unavailable",
+        message = "SystemControlAction not configured for $feature"
+    )
 }

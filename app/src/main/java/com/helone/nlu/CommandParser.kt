@@ -61,11 +61,28 @@ class CommandParser(
         when (mediaClean) {
             "stay listening", "keep listening", "always listen" -> return VoiceIntent.StayListening
             "music mode", "hifi mode", "hi fi mode" -> return VoiceIntent.MusicMode
+            in VOLUME_UP_PHRASES -> return VoiceIntent.VolumeUp
+            in VOLUME_DOWN_PHRASES -> return VoiceIntent.VolumeDown
+            in MUTE_PHRASES -> return VoiceIntent.MuteMedia
+            in BATTERY_PHRASES -> return VoiceIntent.BatteryStatus
+            in TIME_PHRASES -> return VoiceIntent.CurrentTime
+            in FLASHLIGHT_ON_PHRASES -> return VoiceIntent.ToggleFlashlight(true)
+            in FLASHLIGHT_OFF_PHRASES -> return VoiceIntent.ToggleFlashlight(false)
+            in OPEN_GEMINI_PHRASES -> return VoiceIntent.OpenGemini
             in NEXT_TRACK_PHRASES -> return VoiceIntent.NextTrack
             in PREVIOUS_TRACK_PHRASES -> return VoiceIntent.PreviousTrack
             in PAUSE_PHRASES -> return VoiceIntent.PauseMedia
             in RESUME_PHRASES -> return VoiceIntent.ResumeMedia
             in PLAY_PAUSE_PHRASES -> return VoiceIntent.PlayPauseMedia
+        }
+
+        if (mediaClean.startsWith("ask gemini ")) {
+            return VoiceIntent.OpenGemini
+        }
+
+        val navDestination = NAVIGATE_REGEX.matchEntire(mediaClean)?.groupValues?.getOrNull(2)?.trim()
+        if (!navDestination.isNullOrEmpty()) {
+            return VoiceIntent.NavigateTo(navDestination)
         }
 
         val playQueryRaw = PLAY_COMMAND_REGEX.matchEntire(normalized)?.groupValues?.getOrNull(1)?.trim()
@@ -172,6 +189,9 @@ class CommandParser(
         )
         private val CALL_COMMAND_REGEX = Regex("^(call|phone|dial|ring)\\s+(.+)$")
         private val PLAY_COMMAND_REGEX = Regex("^(?:play|listen)\\s+(.+)$")
+        private val NAVIGATE_REGEX = Regex(
+            "^(navigate\\s+to|directions\\s+to|take\\s+me\\s+to|route\\s+to|map\\s+to|drive\\s+to)\\s+(.+)$"
+        )
 
         private val REWIND_REGEX = Regex(
             "^(rewind|revive|skip\\s+back|go\\s+back|seek\\s+back|backward|back)(?:\\s+(\\d+)\\s*(?:s|sec|secs|second|seconds))?(?:\\s+.*)?$"
@@ -280,6 +300,52 @@ class CommandParser(
 
         private val MEDIA_CONTENT_HINTS = listOf(
             "song", "music", "track", "hindi", "punjabi", "english", "playlist", "album", "lofi"
+        )
+
+        private val VOLUME_UP_PHRASES = setOf(
+            "volume up", "increase volume", "increase the volume", "louder",
+            "turn up volume", "turn up the volume", "turn volume up",
+            "raise volume", "boost volume", "sound up", "make it louder"
+        )
+
+        private val VOLUME_DOWN_PHRASES = setOf(
+            "volume down", "decrease volume", "decrease the volume", "lower volume",
+            "lower the volume", "quieter", "softer", "turn down volume",
+            "turn down the volume", "turn volume down", "reduce volume",
+            "sound down", "make it quieter"
+        )
+
+        private val MUTE_PHRASES = setOf(
+            "mute", "mute media", "mute audio", "mute volume", "mute sound",
+            "silent", "silence"
+        )
+
+        private val BATTERY_PHRASES = setOf(
+            "battery", "battery status", "battery percentage", "battery level",
+            "what is the battery", "whats the battery", "what s the battery",
+            "how much battery", "charge level", "phone battery"
+        )
+
+        private val TIME_PHRASES = setOf(
+            "time", "current time", "what time is it", "whats the time",
+            "what s the time", "what is the time", "tell me the time",
+            "tell the time"
+        )
+
+        private val FLASHLIGHT_ON_PHRASES = setOf(
+            "flashlight on", "torch on", "turn on flashlight",
+            "turn on the flashlight", "turn on torch", "turn on the torch",
+            "switch on flashlight", "switch on torch", "light on"
+        )
+
+        private val FLASHLIGHT_OFF_PHRASES = setOf(
+            "flashlight off", "torch off", "turn off flashlight",
+            "turn off the flashlight", "turn off torch", "turn off the torch",
+            "switch off flashlight", "switch off torch", "light off"
+        )
+
+        private val OPEN_GEMINI_PHRASES = setOf(
+            "open gemini", "ask gemini", "launch gemini", "start gemini", "gemini"
         )
     }
 }

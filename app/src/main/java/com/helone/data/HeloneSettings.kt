@@ -17,6 +17,12 @@ enum class AsrBackendType {
     PARAKEET
 }
 
+enum class AppThemeMode {
+    SYSTEM,
+    AMOLED_BLACK,
+    LIGHT_WHITE
+}
+
 /**
  * Persistent settings for Helone data collection, audio front-end, and two-stage wake pipeline.
  */
@@ -33,10 +39,15 @@ data class HeloneSettings(
     val customWakeModelPath: String = "",
     val stage2AcceptThreshold: Float = 0.65f,
     val wakeMode: WakeMode = WakeMode.VAD_ASR,
-    val asrBackend: AsrBackendType = AsrBackendType.WHISPER,
+    val asrBackend: AsrBackendType = AsrBackendType.PARAKEET,
     val voiceAlwaysSco: Boolean = false,
     val adaptiveSpeedThresholdKmh: Float = 35f,
-    val adaptiveParkedIdleMinutes: Int = 3
+    val adaptiveParkedIdleMinutes: Int = 3,
+    val ttsSpeechRate: Float = 1.0f,
+    val spokenConfirmations: Boolean = true,
+    val contactMatchThreshold: Float = 0.62f,
+    val commandCaptureTimeoutSec: Int = 6,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM
 )
 
 /**
@@ -55,6 +66,16 @@ object HeloneSettingsStore {
     private const val KEY_CUSTOM_MODEL = "custom_wake_model_path"
     private const val KEY_STAGE2_THRESH = "stage2_accept_threshold"
     private const val KEY_VOICE_ALWAYS_SCO = "voice_always_sco"
+    private const val KEY_ASR_BACKEND = "asr_backend"
+    private const val KEY_WAKE_MODE = "wake_mode"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_GAIN_NORM = "gain_norm_before_kws"
+    private const val KEY_ADAPTIVE_SPEED = "adaptive_speed_threshold_kmh"
+    private const val KEY_ADAPTIVE_IDLE = "adaptive_parked_idle_minutes"
+    private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"
+    private const val KEY_SPOKEN_CONFIRMATIONS = "spoken_confirmations"
+    private const val KEY_CONTACT_MATCH_THRESHOLD = "contact_match_threshold"
+    private const val KEY_COMMAND_TIMEOUT_SEC = "command_capture_timeout_sec"
 
     private val _settings = MutableStateFlow(HeloneSettings())
     val settings: StateFlow<HeloneSettings> = _settings.asStateFlow()
@@ -76,7 +97,23 @@ object HeloneSettingsStore {
             stage1KeywordScore = prefs.getFloat(KEY_STAGE1_SCORE, 2.0f),
             customWakeModelPath = prefs.getString(KEY_CUSTOM_MODEL, "") ?: "",
             stage2AcceptThreshold = prefs.getFloat(KEY_STAGE2_THRESH, 0.65f),
-            voiceAlwaysSco = prefs.getBoolean(KEY_VOICE_ALWAYS_SCO, false)
+            voiceAlwaysSco = prefs.getBoolean(KEY_VOICE_ALWAYS_SCO, false),
+            gainNormBeforeKws = prefs.getBoolean(KEY_GAIN_NORM, true),
+            wakeMode = runCatching {
+                WakeMode.valueOf(prefs.getString(KEY_WAKE_MODE, WakeMode.VAD_ASR.name) ?: WakeMode.VAD_ASR.name)
+            }.getOrDefault(WakeMode.VAD_ASR),
+            asrBackend = runCatching {
+                AsrBackendType.valueOf(prefs.getString(KEY_ASR_BACKEND, AsrBackendType.PARAKEET.name) ?: AsrBackendType.PARAKEET.name)
+            }.getOrDefault(AsrBackendType.PARAKEET),
+            adaptiveSpeedThresholdKmh = prefs.getFloat(KEY_ADAPTIVE_SPEED, 35f).coerceIn(15f, 80f),
+            adaptiveParkedIdleMinutes = prefs.getInt(KEY_ADAPTIVE_IDLE, 3).coerceIn(1, 15),
+            ttsSpeechRate = prefs.getFloat(KEY_TTS_SPEECH_RATE, 1.0f).coerceIn(0.8f, 1.4f),
+            spokenConfirmations = prefs.getBoolean(KEY_SPOKEN_CONFIRMATIONS, true),
+            contactMatchThreshold = prefs.getFloat(KEY_CONTACT_MATCH_THRESHOLD, 0.62f).coerceIn(0.45f, 0.85f),
+            commandCaptureTimeoutSec = prefs.getInt(KEY_COMMAND_TIMEOUT_SEC, 6).coerceIn(4, 12),
+            themeMode = runCatching {
+                AppThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name)
+            }.getOrDefault(AppThemeMode.SYSTEM)
         )
         initialized = true
     }
@@ -98,6 +135,16 @@ object HeloneSettingsStore {
             .putString(KEY_CUSTOM_MODEL, updated.customWakeModelPath)
             .putFloat(KEY_STAGE2_THRESH, updated.stage2AcceptThreshold)
             .putBoolean(KEY_VOICE_ALWAYS_SCO, updated.voiceAlwaysSco)
+            .putBoolean(KEY_GAIN_NORM, updated.gainNormBeforeKws)
+            .putString(KEY_WAKE_MODE, updated.wakeMode.name)
+            .putString(KEY_ASR_BACKEND, updated.asrBackend.name)
+            .putFloat(KEY_ADAPTIVE_SPEED, updated.adaptiveSpeedThresholdKmh)
+            .putInt(KEY_ADAPTIVE_IDLE, updated.adaptiveParkedIdleMinutes)
+            .putFloat(KEY_TTS_SPEECH_RATE, updated.ttsSpeechRate)
+            .putBoolean(KEY_SPOKEN_CONFIRMATIONS, updated.spokenConfirmations)
+            .putFloat(KEY_CONTACT_MATCH_THRESHOLD, updated.contactMatchThreshold)
+            .putInt(KEY_COMMAND_TIMEOUT_SEC, updated.commandCaptureTimeoutSec)
+            .putString(KEY_THEME_MODE, updated.themeMode.name)
             .apply()
     }
 }
