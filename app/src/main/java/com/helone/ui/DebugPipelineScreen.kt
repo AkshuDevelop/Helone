@@ -1,7 +1,10 @@
 package com.helone.ui
 
 import android.content.Intent
+import android.provider.ContactsContract
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,9 +18,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -247,6 +252,280 @@ fun DebugPipelineScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Text("Opt-In Features", style = MaterialTheme.typography.titleMedium)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Auto-Read Notifications", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.autoReadNotifications,
+                        onCheckedChange = { enabled ->
+                            HeloneSettingsStore.update(context) {
+                                it.copy(autoReadNotifications = enabled)
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Auto-Start on BT Connect", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.autoStartOnBtConnect,
+                        onCheckedChange = { enabled ->
+                            HeloneSettingsStore.update(context) {
+                                it.copy(autoStartOnBtConnect = enabled)
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Highway Volume Boost", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.highwayVolumeBoost,
+                        onCheckedChange = { enabled ->
+                            HeloneSettingsStore.update(context) {
+                                it.copy(highwayVolumeBoost = enabled)
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Disambiguation Prompts", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.disambiguationPrompts,
+                        onCheckedChange = { enabled ->
+                            HeloneSettingsStore.update(context) {
+                                it.copy(disambiguationPrompts = enabled)
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Spoken Voice (TTS)", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.ttsEnabled,
+                        onCheckedChange = { enabled ->
+                            HeloneSettingsStore.update(context) {
+                                it.copy(ttsEnabled = enabled)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        var pickedContactName by remember { mutableStateOf("") }
+        var contactNicknameInput by remember { mutableStateOf("") }
+        var shortcutPhraseInput by remember { mutableStateOf("") }
+        var shortcutCommandInput by remember { mutableStateOf("") }
+        val contactPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickContact()
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(ContactsContract.Contacts.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                            if (idx >= 0) {
+                                pickedContactName = cursor.getString(idx).orEmpty()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Custom Aliases & Saved Places", style = MaterialTheme.typography.titleMedium)
+
+                // 1. Contact Nicknames
+                Text("Contact Nicknames", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(onClick = { contactPickerLauncher.launch(null) }) {
+                        Text("Pick Contact")
+                    }
+                    if (pickedContactName.isNotBlank()) {
+                        Text(
+                            text = pickedContactName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = contactNicknameInput,
+                    onValueChange = { contactNicknameInput = it },
+                    label = { Text("Nickname (e.g. mom, dad, bestie)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FilledTonalButton(
+                    onClick = {
+                        val nick = contactNicknameInput.trim().lowercase()
+                        val target = pickedContactName.trim()
+                        if (nick.isNotEmpty() && target.isNotEmpty()) {
+                            HeloneSettingsStore.update(context) {
+                                it.copy(customContactAliases = it.customContactAliases + (nick to target))
+                            }
+                            contactNicknameInput = ""
+                            pickedContactName = ""
+                        }
+                    },
+                    enabled = pickedContactName.isNotBlank() && contactNicknameInput.isNotBlank()
+                ) {
+                    Text("Add")
+                }
+                settings.customContactAliases.forEach { (nick, target) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("\"$nick\" → $target", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(
+                            onClick = {
+                                HeloneSettingsStore.update(context) {
+                                    it.copy(customContactAliases = it.customContactAliases - nick)
+                                }
+                            }
+                        ) {
+                            Text("Remove")
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                // 2. Saved Places (Google Maps)
+                Text("Saved Places (Google Maps)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Google Maps does not share saved addresses with other apps, so saying \"take me to home\" or \"navigate to work\" routes directly through Google Maps' own saved labels.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Home", "Work", "College", "Gym").forEach { label ->
+                        val key = label.lowercase()
+                        val isSelected = settings.savedPlaces.containsKey(key)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                HeloneSettingsStore.update(context) {
+                                    val next = if (isSelected) {
+                                        it.savedPlaces - key
+                                    } else {
+                                        it.savedPlaces + (key to label)
+                                    }
+                                    it.copy(savedPlaces = next)
+                                }
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // 3. Command Shortcuts
+                Text("Command Shortcuts", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = shortcutPhraseInput,
+                    onValueChange = { shortcutPhraseInput = it },
+                    label = { Text("When I say") },
+                    placeholder = { Text("go home") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = shortcutCommandInput,
+                    onValueChange = { shortcutCommandInput = it },
+                    label = { Text("Run command") },
+                    placeholder = { Text("navigate to home") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FilledTonalButton(
+                    onClick = {
+                        val phrase = shortcutPhraseInput.trim().lowercase()
+                        val cmd = shortcutCommandInput.trim()
+                        if (phrase.isNotEmpty() && cmd.isNotEmpty()) {
+                            HeloneSettingsStore.update(context) {
+                                it.copy(customCommandAliases = it.customCommandAliases + (phrase to cmd))
+                            }
+                            shortcutPhraseInput = ""
+                            shortcutCommandInput = ""
+                        }
+                    },
+                    enabled = shortcutPhraseInput.isNotBlank() && shortcutCommandInput.isNotBlank()
+                ) {
+                    Text("Add Shortcut")
+                }
+                settings.customCommandAliases.forEach { (phrase, cmd) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("\"$phrase\" → \"$cmd\"", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(
+                            onClick = {
+                                HeloneSettingsStore.update(context) {
+                                    it.copy(customCommandAliases = it.customCommandAliases - phrase)
+                                }
+                            }
+                        ) {
+                            Text("Remove")
+                        }
+                    }
+                }
+            }
+        }
+
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("ASR Benchmark (Whisper vs Parakeet)", style = MaterialTheme.typography.titleMedium)
                 FilledTonalButton(
                     onClick = {
@@ -329,6 +608,37 @@ fun DebugPipelineScreen(
                     }
                 }
             }
+        }
+
+        // Centered app version & developer footer
+        val appVersion = remember(context) {
+            runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.0"
+            }.getOrDefault("1.1.0")
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "Helone",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Version $appVersion",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "by Akshat Develop",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -93,17 +93,35 @@ class ContactResolver(
     private val minConfidence: Double = DEFAULT_MIN_CONFIDENCE
 ) {
 
-    fun resolve(query: String): ContactMatch? {
-        val queryNorm = normalizeText(query)
+    fun resolve(
+        query: String,
+        customAliases: Map<String, String> = emptyMap()
+    ): ContactMatch? = resolveCandidates(
+        query = query,
+        limit = 1,
+        customAliases = customAliases
+    ).firstOrNull()
+
+    fun resolveCandidates(
+        query: String,
+        limit: Int = 3,
+        customAliases: Map<String, String> = emptyMap()
+    ): List<ContactMatch> {
+        val rawNorm = normalizeText(query)
+        if (rawNorm.isEmpty()) return emptyList()
+
+        val queryNorm = resolveCustomAlias(rawNorm, customAliases)
+            ?.let { normalizeText(it) }
+            ?: expandAlias(rawNorm)
         val queryCompact = normalizeCompact(queryNorm)
-        if (queryNorm.isEmpty() || queryCompact.isEmpty()) return null
+        if (queryNorm.isEmpty() || queryCompact.isEmpty()) return emptyList()
 
         val queryTokens = queryNorm.split(' ').filter { it.isNotEmpty() }
         val queryPhoneticPrimary = indianPhoneticNormalize(queryCompact)
         val queryPhoneticTrimmed = stripTrailingVowels(queryPhoneticPrimary)
         val queryPhoneticSecondary = phoneticSecondary(queryCompact)
 
-        var best: ContactMatch? = null
+        val matches = ArrayList<ContactMatch>()
         for (contact in contactProvider.getContacts()) {
             val score = scoreContact(
                 queryNorm = queryNorm,
@@ -115,17 +133,34 @@ class ContactResolver(
                 contact = contact
             )
             if (score >= minConfidence) {
-                val currentBest = best
-                if (currentBest == null ||
-                    score > currentBest.confidence + 0.001 ||
-                    (kotlin.math.abs(score - currentBest.confidence) <= 0.001 &&
-                        tieBreakScore(contact) > tieBreakScore(currentBest.contact))
-                ) {
-                    best = ContactMatch(contact, score)
-                }
+                matches.add(ContactMatch(contact, score))
             }
         }
-        return best
+
+        return matches
+            .sortedWith { a, b ->
+                val diff = b.confidence - a.confidence
+                when {
+                    kotlin.math.abs(diff) <= 0.001 ->
+                        tieBreakScore(b.contact).compareTo(tieBreakScore(a.contact))
+                    diff > 0 -> 1
+                    else -> -1
+                }
+            }
+            .take(limit.coerceAtLeast(1))
+    }
+
+    private fun resolveCustomAlias(
+        queryNorm: String,
+        customAliases: Map<String, String>
+    ): String? {
+        if (customAliases.isEmpty()) return null
+        for ((key, value) in customAliases) {
+            if (normalizeText(key) == queryNorm && value.isNotBlank()) {
+                return value
+            }
+        }
+        return null
     }
 
     private fun scoreContact(
@@ -344,6 +379,68 @@ class ContactResolver(
             if (maxLen == 0) return 0.0
             val dist = levenshteinDistance(a, b)
             return (1.0 - dist.toDouble() / maxLen.toDouble()).coerceIn(0.0, 1.0)
+        }
+
+        /**
+         * Explicit Indian-accent ASR mis-transcription aliases mapped to canonical contact keywords
+         * pulled from the user's phonebook (same strategy used for Mochy & BitChord).
+         */
+        val CONTACT_ALIAS_MAP: Map<String, String> = mapOf(
+            // Gungun
+            "gunjan" to "gungun", "gun gun" to "gungun", "gungoon" to "gungun", "goon goon" to "gungun", "gungan" to "gungun",
+            // Berus (Abhijeet)
+            "beeras" to "berus", "beerus" to "berus", "verus" to "berus", "beras" to "berus", "birus" to "berus",
+            "abijeet" to "abhijeet", "abhijit" to "abhijeet", "avijeet" to "abhijeet", "abi jeet" to "abhijeet",
+            // Hargun
+            "hargoon" to "hargun", "har gun" to "hargun", "argun" to "hargun", "hair gun" to "hargun", "hargon" to "hargun",
+            // Vrinda Sharma
+            "brinda" to "vrinda", "vrenda" to "vrinda", "vrindaa" to "vrinda", "bhrinda" to "vrinda", "v rinda" to "vrinda",
+            // Sunayana Anand (Jasmine)
+            "jasmin" to "jasmine", "jazmin" to "jasmine", "jazmine" to "jasmine", "yasmin" to "jasmine",
+            "sunaina" to "sunayana", "sunayna" to "sunayana", "sunayanaa" to "sunayana",
+            // Uranium (Bhavesh)
+            "bavesh" to "bhavesh", "bhawesh" to "bhavesh", "baves" to "bhavesh",
+            // Other high-confusion Indian names from phonebook
+            "bavlin" to "bavleen", "bhavleen" to "bavleen", "vavleen" to "bavleen",
+            "divprit" to "divpreet", "devpreet" to "divpreet", "div preet" to "divpreet",
+            "sahajpreet" to "sehajpreet", "sehaj prit" to "sehajpreet", "sajpreet" to "sehajpreet",
+            "prabjot" to "prabhjot", "prab jot" to "prabhjot", "prabjyot" to "prabhjot",
+            "toshani" to "toushanni", "toushani" to "toushanni", "tushani" to "toushanni",
+            "shresth" to "shersth", "sresth" to "shersth", "shrest" to "shersth",
+            "sudiksha" to "sudeeksha", "sudeksha" to "sudeeksha", "sudeeksa" to "sudeeksha",
+            "rudraksi" to "rudrakshi", "rudraksh" to "rudrakshi",
+            "samadrit" to "samadrita", "samadreet" to "samadrita",
+            "sanskar" to "sanskaar", "sans car" to "sanskaar",
+            "shwetansu" to "shwetanshu", "swetanshu" to "shwetanshu",
+            "shubangi" to "shubhangi", "subhangi" to "shubhangi",
+            "prashoon" to "prashun", "prasun" to "prashun",
+            "pratyoosh" to "pratyush", "pratiyush" to "pratyush",
+            "rhythm" to "ridham", "ridam" to "ridham",
+            "sayansh" to "saiansh", "sai ansh" to "saiansh",
+            "sambav" to "sambhav", "sambhava" to "sambhav",
+            "suhan" to "suhaan", "soohan" to "suhaan",
+            "udaant" to "udant", "udanth" to "udant",
+            "ujwal" to "ujjwal", "ujjal" to "ujjwal",
+            "vyome" to "vyom", "viom" to "vyom", "biyot" to "vyom",
+            "gitangi" to "geetangi", "gitanjali" to "geetangi", "geetangy" to "geetangi",
+            "dairya" to "dhairya", "dhairia" to "dhairya", "dheriya" to "dhairya",
+            "dhruve" to "dhruv", "dhruw" to "dhruv", "druv" to "dhruv",
+            "neelaksha" to "neelaksh", "nilaksh" to "neelaksh", "nilax" to "neelaksh",
+            "mitanshee" to "mitanshi", "mitansi" to "mitanshi",
+            "lovelin" to "loveleen", "lovleen" to "loveleen", "love leen" to "loveleen",
+            "lavia" to "lavya", "labya" to "lavya",
+            "lakshya" to "lakshay", "lakshy" to "lakshay", "laxay" to "lakshay",
+            "kartikeya" to "kartikay", "kartike" to "kartikay", "karthikay" to "kartikay",
+            "devesh" to "divesh", "diwesh" to "divesh",
+            "deepinder" to "deepender", "dipender" to "deepender", "dipendar" to "deepender",
+            "atharwa" to "atharva", "atarva" to "atharva", "atharv" to "atharva",
+            "atishay" to "atishya", "atisya" to "atishya",
+            "gurpreet" to "gurarpit", "gurarpeet" to "gurarpit"
+        )
+
+        fun expandAlias(query: String): String {
+            val normalized = query.lowercase(Locale.ROOT).trim()
+            return CONTACT_ALIAS_MAP[normalized] ?: normalized
         }
 
         private fun levenshteinDistance(a: String, b: String): Int {

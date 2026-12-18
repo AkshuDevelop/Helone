@@ -114,4 +114,51 @@ class CommandParserExpandedTest {
             )
         }
     }
+
+    @Test
+    fun parsesEndCallExpandedVariants() {
+        listOf("cut the call", "cut call", "disconnect", "drop the call", "hang up the call").forEach { phrase ->
+            assertEquals("Expected EndCall for '$phrase'", VoiceIntent.EndCall, parser.parse(phrase))
+        }
+    }
+
+    @Test
+    fun parsesCallbackLastCallerVariants() {
+        listOf("call back", "callback", "redial", "call last caller").forEach { phrase ->
+            assertEquals("Expected CallbackLastCaller for '$phrase'", VoiceIntent.CallbackLastCaller, parser.parse(phrase))
+        }
+    }
+
+    @Test
+    fun parsesReadLastNotificationVariants() {
+        listOf("read message", "read notification", "what did they say").forEach { phrase ->
+            assertEquals("Expected ReadLastNotification for '$phrase'", VoiceIntent.ReadLastNotification, parser.parse(phrase))
+        }
+    }
+
+    @Test
+    fun parsesSetAlarmVariants() {
+        assertEquals(VoiceIntent.SetAlarm(7, 0), parser.parse("set alarm for 7 am"))
+        assertEquals(VoiceIntent.SetAlarm(6, 30), parser.parse("wake me up at 6:30 am"))
+        assertEquals(VoiceIntent.SetAlarm(20, 0), parser.parse("alarm 8 pm"))
+        assertEquals(VoiceIntent.SetAlarm(0, 15), parser.parse("set alarm for 12:15 am"))
+    }
+
+    @Test
+    fun parsesReplyMessageVariants() {
+        assertEquals(
+            VoiceIntent.ReplyMessage("whatsapp", "on my way"),
+            parser.parse("reply to whatsapp on my way")
+        )
+        assertEquals(
+            VoiceIntent.ReplyMessage("", "reaching in 10 minutes"),
+            parser.parse("reply reaching in 10 minutes")
+        )
+    }
+
+    @Test
+    fun expandsCommandAliasesBeforeParsing() {
+        val aliases = mapOf("heading home" to "navigate to home")
+        assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("heading home", aliases))
+    }
 }

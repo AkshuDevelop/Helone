@@ -54,6 +54,10 @@ sealed class VoiceIntent {
     data class NavigateTo(val destination: String) : VoiceIntent()
     data object OpenGemini : VoiceIntent()
     data class ToggleFlashlight(val enabled: Boolean) : VoiceIntent()
+    data class SetAlarm(val hour: Int, val minute: Int, val label: String = "") : VoiceIntent()
+    data object CallbackLastCaller : VoiceIntent()
+    data object ReadLastNotification : VoiceIntent()
+    data class ReplyMessage(val appHint: String, val text: String) : VoiceIntent()
     data object Cancel : VoiceIntent()
     data object Unknown : VoiceIntent()
 }

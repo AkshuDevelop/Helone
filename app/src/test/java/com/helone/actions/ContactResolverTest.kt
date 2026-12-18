@@ -130,4 +130,51 @@ class ContactResolverTest {
         assertNull(resolver.resolve("!!!"))
         assertNull(resolver.resolve(""))
     }
+
+    @Test
+    fun resolve_appliesCustomAliasesBeforeBuiltIns() {
+        val contacts = listOf(
+            ContactEntry("Maa", "+919800000001"),
+            ContactEntry("Papa", "+919800000002"),
+            ContactEntry("Gungun", "+919800000003"),
+            ContactEntry("Mom", "+919800000004")
+        )
+        val aliasResolver = ContactResolver(FakeContactProvider(contacts))
+        val aliases = mapOf(
+            "Mom" to "Maa",
+            "dad" to "Papa",
+            "BESTIE" to "Gungun"
+        )
+
+        val momMatch = aliasResolver.resolve("mom", customAliases = aliases)
+        assertNotNull(momMatch)
+        assertEquals("Maa", momMatch!!.contact.displayName)
+
+        val dadMatch = aliasResolver.resolve("dad", customAliases = aliases)
+        assertNotNull(dadMatch)
+        assertEquals("Papa", dadMatch!!.contact.displayName)
+
+        val bestieMatch = aliasResolver.resolve("bestie", customAliases = aliases)
+        assertNotNull(bestieMatch)
+        assertEquals("Gungun", bestieMatch!!.contact.displayName)
+    }
+
+    @Test
+    fun resolveCandidates_returnsTopMatchesForDisambiguation() {
+        val contacts = listOf(
+            ContactEntry("Aditya Goel", "+919811111111", starred = false, timesContacted = 2),
+            ContactEntry("Aditya Mehta", "+919822222222", starred = true, timesContacted = 5),
+            ContactEntry("Aditya Rao", "+919833333333", starred = false, timesContacted = 0),
+            ContactEntry("Gunjan Patel", "+919876543210")
+        )
+        val multiResolver = ContactResolver(FakeContactProvider(contacts))
+
+        val top2 = multiResolver.resolveCandidates("Aditya", limit = 2)
+        assertEquals(2, top2.size)
+        assertEquals("Aditya Mehta", top2[0].contact.displayName)
+        assertEquals("Aditya Goel", top2[1].contact.displayName)
+
+        val all3 = multiResolver.resolveCandidates("Aditya", limit = 5)
+        assertEquals(3, all3.size)
+    }
 }

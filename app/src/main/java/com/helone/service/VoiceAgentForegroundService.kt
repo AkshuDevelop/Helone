@@ -118,7 +118,8 @@ class VoiceAgentForegroundService : Service() {
             appLauncher = AppLauncherAction(this),
             callControl = CallControlAction(this),
             callContact = CallContactAction(this),
-            mediaControl = MediaControlAction(this)
+            mediaControl = MediaControlAction(this),
+            systemControl = com.helone.actions.SystemControlAction(this)
         )
 
         audioManager.registerAudioDeviceCallback(

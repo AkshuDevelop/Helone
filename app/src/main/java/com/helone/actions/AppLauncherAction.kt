@@ -102,6 +102,10 @@ class HeloneDeviceActionRunner(
         is VoiceIntent.NavigateTo -> systemControl?.navigateTo(intent.destination) ?: systemUnavailable("Navigation")
         VoiceIntent.OpenGemini -> systemControl?.openGemini() ?: systemUnavailable("Gemini")
         is VoiceIntent.ToggleFlashlight -> systemControl?.toggleFlashlight(intent.enabled) ?: systemUnavailable("Flashlight")
+        is VoiceIntent.SetAlarm -> systemControl?.setAlarm(intent.hour, intent.minute, intent.label) ?: systemUnavailable("Set alarm")
+        VoiceIntent.CallbackLastCaller -> systemControl?.callbackLastCaller() ?: systemUnavailable("Callback last caller")
+        VoiceIntent.ReadLastNotification -> systemControl?.readLastNotification() ?: systemUnavailable("Read notification")
+        is VoiceIntent.ReplyMessage -> systemControl?.replyMessage(intent.appHint, intent.text) ?: systemUnavailable("Reply message")
         VoiceIntent.Cancel -> ActionResult(
             success = true,
             spokenFeedback = "Cancelled",

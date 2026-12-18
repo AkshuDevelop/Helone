@@ -21,15 +21,26 @@ class CommandParser(
     private val aliasMatcher: FuzzyAliasMatcher
 ) : CommandInterpreter {
 
-    override fun parse(transcript: String): VoiceIntent {
+    override fun parse(transcript: String): VoiceIntent = parse(transcript, emptyMap())
+
+    fun parse(transcript: String, commandAliases: Map<String, String> = emptyMap()): VoiceIntent {
         val cleaned = normalizeTranscript(transcript)
         if (cleaned.isEmpty()) {
             return VoiceIntent.Unknown
         }
 
-        val normalized = stripLeadingFiller(cleaned)
-        if (normalized.isEmpty()) {
+        val normalizedRaw = stripLeadingFiller(cleaned)
+        if (normalizedRaw.isEmpty()) {
             return VoiceIntent.Unknown
+        }
+
+        val normalized = if (commandAliases.isNotEmpty()) {
+            val lookup = commandAliases.entries.firstOrNull { (k, _) ->
+                normalizeTranscript(k) == normalizedRaw
+            }?.value
+            if (lookup != null) normalizeTranscript(lookup) else normalizedRaw
+        } else {
+            normalizedRaw
         }
 
         if (normalized in PAUSE_PHRASES) {
@@ -45,7 +56,12 @@ class CommandParser(
             in ANSWER_PHRASES -> return VoiceIntent.AnswerCall
             in DECLINE_PHRASES -> return VoiceIntent.DeclineCall
             in END_CALL_PHRASES -> return VoiceIntent.EndCall
+            in CALLBACK_PHRASES -> return VoiceIntent.CallbackLastCaller
+            in READ_NOTIFICATION_PHRASES -> return VoiceIntent.ReadLastNotification
         }
+
+        parseSetAlarm(normalized)?.let { return it }
+        parseReplyMessage(normalized)?.let { return it }
 
         val callTarget = CALL_COMMAND_REGEX.matchEntire(normalized)?.groupValues?.getOrNull(2)?.trim()
         if (!callTarget.isNullOrEmpty()) {
@@ -124,6 +140,41 @@ class CommandParser(
         return VoiceIntent.Unknown
     }
 
+    private fun parseSetAlarm(normalized: String): VoiceIntent.SetAlarm? {
+        val match = ALARM_REGEX.matchEntire(normalized) ?: return null
+        val hourRaw = match.groupValues.getOrNull(2)?.toIntOrNull() ?: return null
+        val minuteRaw = match.groupValues.getOrNull(3)?.toIntOrNull() ?: 0
+        val meridiem = match.groupValues.getOrNull(4)?.lowercase(Locale.ROOT).orEmpty()
+
+        val hour = when {
+            meridiem == "pm" && hourRaw in 1..11 -> hourRaw + 12
+            meridiem == "am" && hourRaw == 12 -> 0
+            hourRaw in 0..23 -> hourRaw
+            else -> return null
+        }
+        if (minuteRaw !in 0..59) return null
+        return VoiceIntent.SetAlarm(hour = hour, minute = minuteRaw)
+    }
+
+    private fun parseReplyMessage(normalized: String): VoiceIntent.ReplyMessage? {
+        val withApp = REPLY_APP_REGEX.matchEntire(normalized)
+        if (withApp != null) {
+            val appHint = withApp.groupValues.getOrNull(1)?.trim().orEmpty()
+            val text = withApp.groupValues.getOrNull(2)?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                return VoiceIntent.ReplyMessage(appHint = appHint, text = text)
+            }
+        }
+        val plain = REPLY_PLAIN_REGEX.matchEntire(normalized)
+        if (plain != null) {
+            val text = plain.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                return VoiceIntent.ReplyMessage(appHint = "", text = text)
+            }
+        }
+        return null
+    }
+
     private fun parseSeekIntent(normalized: String): VoiceIntent.SeekRelative? {
         val rewindMatch = REWIND_REGEX.matchEntire(normalized)
         if (rewindMatch != null) {
@@ -192,6 +243,11 @@ class CommandParser(
         private val NAVIGATE_REGEX = Regex(
             "^(navigate\\s+to|directions\\s+to|take\\s+me\\s+to|route\\s+to|map\\s+to|drive\\s+to)\\s+(.+)$"
         )
+        private val ALARM_REGEX = Regex(
+            "^(set\\s+(?:an?\\s+)?alarm\\s+(?:for\\s+|at\\s+)?|wake\\s+me\\s+up\\s+at\\s+|alarm\\s+(?:for\\s+|at\\s+)?)(\\d{1,2})(?:\\s+(\\d{2}))?(?:\\s*(am|pm))?$"
+        )
+        private val REPLY_APP_REGEX = Regex("^reply\\s+to\\s+(whatsapp|sms|telegram|messages)\\s+(.+)$")
+        private val REPLY_PLAIN_REGEX = Regex("^reply\\s+(.+)$")
 
         private val REWIND_REGEX = Regex(
             "^(rewind|revive|skip\\s+back|go\\s+back|seek\\s+back|backward|back)(?:\\s+(\\d+)\\s*(?:s|sec|secs|second|seconds))?(?:\\s+.*)?$"
@@ -238,8 +294,24 @@ class CommandParser(
         private val END_CALL_PHRASES = setOf(
             "end call",
             "hang up",
+            "hang up the call",
             "cut call",
+            "cut the call",
+            "drop the call",
             "disconnect"
+        )
+
+        private val CALLBACK_PHRASES = setOf(
+            "call back",
+            "callback",
+            "redial",
+            "call last caller"
+        )
+
+        private val READ_NOTIFICATION_PHRASES = setOf(
+            "read message",
+            "read notification",
+            "what did they say"
         )
 
         private val NEXT_TRACK_PHRASES = setOf(

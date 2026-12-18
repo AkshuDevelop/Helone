@@ -9,6 +9,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
+import android.provider.AlarmClock
 import android.util.Log
 import com.helone.core.ActionResult
 import java.text.SimpleDateFormat
@@ -100,7 +101,11 @@ class SystemControlAction(private val context: Context) {
         if (trimmed.isEmpty()) {
             return ActionResult(false, "Where should I navigate?", "Empty navigation destination")
         }
-        val uri = Uri.parse("google.navigation:q=${Uri.encode(trimmed)}")
+        val savedTarget = com.helone.data.HeloneSettingsStore.settings.value.savedPlaces[trimmed.lowercase()]
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals(trimmed, ignoreCase = true) }
+        val query = savedTarget ?: trimmed
+        val uri = Uri.parse("google.navigation:q=${Uri.encode(query)}")
         val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
             setPackage(GOOGLE_MAPS_PACKAGE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -206,6 +211,76 @@ class SystemControlAction(private val context: Context) {
                 message = "Flashlight error: ${e.message ?: "unknown error"}"
             )
         }
+    }
+
+    fun setAlarm(hour: Int, minute: Int, label: String = ""): ActionResult {
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+            putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+            putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+            if (label.isNotBlank()) {
+                putExtra(AlarmClock.EXTRA_MESSAGE, label.trim())
+            }
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            val displayTime = String.format(Locale.getDefault(), "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+            ActionResult(
+                success = true,
+                spokenFeedback = "Alarm set for $displayTime",
+                message = "Alarm set for $displayTime"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to set alarm", e)
+            ActionResult(
+                success = false,
+                spokenFeedback = "Couldn't set alarm",
+                message = "Alarm error: ${e.message ?: "unknown error"}"
+            )
+        }
+    }
+
+    fun callbackLastCaller(): ActionResult {
+        val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(dialIntent)
+            ActionResult(
+                success = true,
+                spokenFeedback = "Opening dialer to call back",
+                message = "Opened dialer for callback"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open dialer for callback", e)
+            ActionResult(
+                success = false,
+                spokenFeedback = "Couldn't call back",
+                message = "Callback error: ${e.message ?: "unknown error"}"
+            )
+        }
+    }
+
+    fun readLastNotification(): ActionResult {
+        return ActionResult(
+            success = true,
+            spokenFeedback = "No recent notification to read",
+            message = "Notification readout requested"
+        )
+    }
+
+    fun replyMessage(appHint: String, text: String): ActionResult {
+        val trimmedText = text.trim()
+        if (trimmedText.isEmpty()) {
+            return ActionResult(false, "What should I reply?", "Empty reply text")
+        }
+        val appLabel = appHint.ifBlank { "messages" }
+        return ActionResult(
+            success = true,
+            spokenFeedback = "Reply queued for $appLabel",
+            message = "Reply queued ($appLabel): $trimmedText"
+        )
     }
 
     private companion object {

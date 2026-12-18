@@ -47,6 +47,14 @@ data class HeloneSettings(
     val spokenConfirmations: Boolean = true,
     val contactMatchThreshold: Float = 0.62f,
     val commandCaptureTimeoutSec: Int = 6,
+    val autoReadNotifications: Boolean = false,
+    val autoStartOnBtConnect: Boolean = false,
+    val highwayVolumeBoost: Boolean = true,
+    val disambiguationPrompts: Boolean = true,
+    val ttsEnabled: Boolean = true,
+    val customContactAliases: Map<String, String> = emptyMap(),
+    val savedPlaces: Map<String, String> = emptyMap(),
+    val customCommandAliases: Map<String, String> = emptyMap(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM
 )
 
@@ -76,6 +84,14 @@ object HeloneSettingsStore {
     private const val KEY_SPOKEN_CONFIRMATIONS = "spoken_confirmations"
     private const val KEY_CONTACT_MATCH_THRESHOLD = "contact_match_threshold"
     private const val KEY_COMMAND_TIMEOUT_SEC = "command_capture_timeout_sec"
+    private const val KEY_AUTO_READ_NOTIFICATIONS = "auto_read_notifications"
+    private const val KEY_AUTO_START_BT = "auto_start_on_bt_connect"
+    private const val KEY_HIGHWAY_VOLUME_BOOST = "highway_volume_boost"
+    private const val KEY_DISAMBIGUATION_PROMPTS = "disambiguation_prompts"
+    private const val KEY_TTS_ENABLED = "tts_enabled"
+    private const val KEY_CUSTOM_CONTACT_ALIASES = "custom_contact_aliases"
+    private const val KEY_SAVED_PLACES = "saved_places"
+    private const val KEY_CUSTOM_COMMAND_ALIASES = "custom_command_aliases"
 
     private val _settings = MutableStateFlow(HeloneSettings())
     val settings: StateFlow<HeloneSettings> = _settings.asStateFlow()
@@ -111,6 +127,14 @@ object HeloneSettingsStore {
             spokenConfirmations = prefs.getBoolean(KEY_SPOKEN_CONFIRMATIONS, true),
             contactMatchThreshold = prefs.getFloat(KEY_CONTACT_MATCH_THRESHOLD, 0.62f).coerceIn(0.45f, 0.85f),
             commandCaptureTimeoutSec = prefs.getInt(KEY_COMMAND_TIMEOUT_SEC, 6).coerceIn(4, 12),
+            autoReadNotifications = prefs.getBoolean(KEY_AUTO_READ_NOTIFICATIONS, false),
+            autoStartOnBtConnect = prefs.getBoolean(KEY_AUTO_START_BT, false),
+            highwayVolumeBoost = prefs.getBoolean(KEY_HIGHWAY_VOLUME_BOOST, true),
+            disambiguationPrompts = prefs.getBoolean(KEY_DISAMBIGUATION_PROMPTS, true),
+            ttsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, true),
+            customContactAliases = deserializeMap(prefs.getString(KEY_CUSTOM_CONTACT_ALIASES, "")),
+            savedPlaces = deserializeMap(prefs.getString(KEY_SAVED_PLACES, "")),
+            customCommandAliases = deserializeMap(prefs.getString(KEY_CUSTOM_COMMAND_ALIASES, "")),
             themeMode = runCatching {
                 AppThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name)
             }.getOrDefault(AppThemeMode.SYSTEM)
@@ -144,7 +168,36 @@ object HeloneSettingsStore {
             .putBoolean(KEY_SPOKEN_CONFIRMATIONS, updated.spokenConfirmations)
             .putFloat(KEY_CONTACT_MATCH_THRESHOLD, updated.contactMatchThreshold)
             .putInt(KEY_COMMAND_TIMEOUT_SEC, updated.commandCaptureTimeoutSec)
+            .putBoolean(KEY_AUTO_READ_NOTIFICATIONS, updated.autoReadNotifications)
+            .putBoolean(KEY_AUTO_START_BT, updated.autoStartOnBtConnect)
+            .putBoolean(KEY_HIGHWAY_VOLUME_BOOST, updated.highwayVolumeBoost)
+            .putBoolean(KEY_DISAMBIGUATION_PROMPTS, updated.disambiguationPrompts)
+            .putBoolean(KEY_TTS_ENABLED, updated.ttsEnabled)
+            .putString(KEY_CUSTOM_CONTACT_ALIASES, serializeMap(updated.customContactAliases))
+            .putString(KEY_SAVED_PLACES, serializeMap(updated.savedPlaces))
+            .putString(KEY_CUSTOM_COMMAND_ALIASES, serializeMap(updated.customCommandAliases))
             .putString(KEY_THEME_MODE, updated.themeMode.name)
             .apply()
+    }
+
+    fun serializeMap(map: Map<String, String>): String =
+        map.entries
+            .filter { it.key.isNotBlank() && it.value.isNotBlank() }
+            .joinToString("\n") { "${it.key.trim()}=${it.value.trim()}" }
+
+    fun deserializeMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val result = linkedMapOf<String, String>()
+        raw.lineSequence().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                val k = line.substring(0, idx).trim()
+                val v = line.substring(idx + 1).trim()
+                if (k.isNotEmpty() && v.isNotEmpty()) {
+                    result[k] = v
+                }
+            }
+        }
+        return result
     }
 }
