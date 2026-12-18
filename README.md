@@ -1,0 +1,255 @@
+# Helone — Offline-First Helmet Voice Assistant for Android
+
+**Helone** is an offline-first, low-latency Android voice assistant engineered for **motorcycle riders and helmet Bluetooth headsets** (HFP/SCO). It combines a two-stage wake-word pipeline, helmet-tuned DSP audio preprocessing, on-device speech recognition (Sherpa-ONNX Whisper & NeMo Parakeet), deterministic NLU command parsing, and an in-app acoustic dataset recorder & benchmark suite.
+
+---
+
+## Table of Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Supported Voice Commands](#supported-voice-commands)
+- [Tunable Metrics & Accuracy Parameters](#tunable-metrics--accuracy-parameters)
+  - [Two-Stage Wake & Fusion Scoring](#two-stage-wake--fusion-scoring)
+  - [Helmet Audio Front-End DSP](#helmet-audio-front-end-dsp)
+  - [Adaptive Bluetooth SCO State Machine](#adaptive-bluetooth-sco-state-machine)
+  - [Dataset & Storage Controls](#dataset--storage-controls)
+- [Model Setup](#model-setup)
+- [Fine-Tuning & Personal Calibration Guide](#fine-tuning--personal-calibration-guide)
+  - [1. On-Device Dataset Collection (`RecordDataScreen`)](#1-on-device-dataset-collection-recorddatascreen)
+  - [2. Desktop Acoustic Calibration (`scripts/voice_calibration.py`)](#2-desktop-acoustic-calibration-scriptsvoice_calibrationpy)
+  - [3. In-App ASR Benchmarking (`AsrBenchmarkRunner`)](#3-in-app-asr-benchmarking-asrbenchmarkrunner)
+- [Building & Releases](#building--releases)
+- [Project Structure](#project-structure)
+
+---
+
+## Features
+
+- **100% On-Device Speech Pipeline**: Runs completely offline using `sherpa-onnx` (`2.0.4`) on `arm64-v8a` — no cloud APIs, no network latency, and no subscription required.
+- **Two-Stage Wake Detection**:
+  - **Stage 1 (KWS)**: Ultra-lightweight Zipformer GigaSpeech 3.3M keyword spotter (`Hey Helone`, `Hey Rider`, or custom wake models).
+  - **Stage 2 (VAD + ASR Verification)**: Phonetic & transcript verification via `WakePhoneticMatcher` and `FusionScorer` to eliminate false triggers from wind or exhaust noise.
+  - **Three Wake Modes**: `KWS`, `VAD_ASR`, or `BOTH` (dual-stage fusion).
+- **Dual ASR Backends**:
+  - **Whisper `base.en`** (`encoder.int8.onnx`, `decoder.int8.onnx`) for high-accuracy general transcription.
+  - **NeMo Parakeet TDT-CTC 110M** (`int8`) for fast, low-latency transducer decoding.
+- **Helmet-Tuned Audio Front-End (`HelmetAudioPreprocessor`)**:
+  - Configurable High-Pass Filter (HPF) to strip low-frequency wind rumble.
+  - Optional Notch Filter to suppress engine/exhaust resonance.
+  - Optional Denoiser & pre-KWS Gain Normalization.
+- **Adaptive Bluetooth SCO Routing (`AdaptiveScoStateMachine`)**:
+  - Automatically manages HFP/SCO audio routing based on riding speed, parked idle timeout, or manual voice overrides (`"stay listening"`, `"music mode"`).
+- **Deterministic NLU (`CommandParser` + `FuzzyAliasMatcher`)**:
+  - Priority-ordered grammar parser for calls, media playback, seeking, and fuzzy app launching.
+- **On-Device Dataset Recorder & Benchmark Suite**:
+  - Record labeled wake takes (`visor_down`, `room_quiet`, etc.) and passive ride clips, export ZIP datasets, and run `AsrBenchmarkRunner` directly on the phone.
+
+---
+
+## Architecture
+
+```text
+Bluetooth Headset Mic (16 kHz Mono PCM)
+        │
+        ▼
+┌───────────────────────────────────────┐
+│   HelmetAudioPreprocessor             │
+│   • High-Pass Filter (hpfCutoffHz)    │
+│   • Notch Filter (notchCenterHz)      │
+│   • Denoiser (denoiserEnabled)        │
+│   • Gain Norm (gainNormBeforeKws)     │
+└───────────────────────────────────────┘
+        │
+        ├───────────────────────────────┐
+        ▼                               ▼
+┌───────────────────┐         ┌───────────────────┐
+│ Stage 1: KWS      │         │ Stage 2: VAD/ASR  │
+│ SherpaKwsEngine   │         │ SherpaSttEngine   │
+│ (Zipformer 3.3M)  │         │ (Whisper/Parakeet)│
+└───────────────────┘         └───────────────────┘
+        │                               │
+        └──────────────┬────────────────┘
+                       ▼
+        ┌──────────────────────────────┐
+        │ FusionScorer                 │
+        │ • Stage 1 + ASR + Speaker    │
+        │ • Dynamic Noise Penalty      │
+        └──────────────────────────────┘
+                       │ (Accepted)
+                       ▼
+        ┌──────────────────────────────┐
+        │ CommandParser +              │
+        │ FuzzyAliasMatcher            │
+        └──────────────────────────────┘
+                       │
+                       ▼
+        ┌──────────────────────────────┐
+        │ Android Actions & TTS        │
+        │ • AppLauncherAction          │
+        │ • CallContactAction          │
+        │ • CallControlAction          │
+        │ • MediaControlAction         │
+        │ • VoiceFeedbackTts           │
+        └──────────────────────────────┘
+```
+
+---
+
+## Supported Voice Commands
+
+`CommandParser` enforces a strict priority order:
+
+1. **Media Stop / Cancel**:
+   - `"stop music"` → `PauseMedia`
+   - `"stop"`, `"cancel"` → `Cancel`
+2. **Active / Incoming Call Control**:
+   - Answer, decline, or end calls (`AnswerCall`, `DeclineCall`, `EndCall`).
+3. **Outgoing Contact Calling**:
+   - `"call <contact name>"` (e.g., `"Call Gunjan"`, `"Call Vrinda"`) → `CallContact` via `ContactResolver`.
+4. **Relative Media Seeking**:
+   - `"rewind 10 seconds"`, `"forward 10 seconds"` → `SeekRelative`.
+5. **Media & Mode Controls**:
+   - `"next song"`, `"change song"`, `"previous song"`, `"pause"`, `"resume"`
+   - `"stay listening"`, `"keep listening"`, `"always listen"` → `StayListening`
+   - `"music mode"`, `"hifi mode"` → `MusicMode`
+6. **Song / Genre Search**:
+   - `"play some Hindi song"`, `"play Punjabi song"` → `PlayMediaQuery`.
+7. **App Launching**:
+   - `"open <app>"`, `"switch to <app>"`, `"launch <app>"` (e.g., `"Open Maps"`, `"Open Instagram for me"`, `"Switch to WhatsApp"`) → `LaunchApp` via `FuzzyAliasMatcher`.
+
+---
+
+## Tunable Metrics & Accuracy Parameters
+
+All parameters below are persisted in `HeloneSettings` (`SharedPreferences`: `helone_settings`) and can be tuned in-app via the **Debug Pipeline** screen or programmatically.
+
+### Two-Stage Wake & Fusion Scoring
+
+| Parameter | Default | Range / Options | Description & Tuning Guidance |
+| :--- | :--- | :--- | :--- |
+| `wakeMode` | `VAD_ASR` | `KWS`, `VAD_ASR`, `BOTH` | Selects Stage 1 only, Stage 2 only, or dual-stage fusion. Use `BOTH` for maximum false-trigger rejection in high wind. |
+| `asrBackend` | `WHISPER` | `WHISPER`, `PARAKEET` | `WHISPER` (`base.en`) offers higher accuracy on accents/noisy speech; `PARAKEET` (110M TDT-CTC) offers lower latency. |
+| `stage1Threshold` | `0.001f` (init `0.01f`) | `0.001f` – `0.50f` | Stage 1 KWS energy/activation threshold. Lower values increase sensitivity in quiet helmets; raise if wind triggers Stage 1 too often. |
+| `stage1KeywordScore` | `3.0f` (init `2.0f`) | `0.5f` – `10.0f` | Minimum KWS keyword score required to pass Stage 1. |
+| `stage2AcceptThreshold` | `0.65f` | `0.45f` – `0.90f` | Minimum fused confidence required to accept a wake trigger. |
+| `customWakeModelPath` | `""` | File path | Optional path to a custom/fine-tuned ONNX wake-word model. |
+
+#### `FusionScorer` Weights & Dynamic Noise Penalty
+
+`FusionScorer` computes a weighted sum and applies a dynamic threshold penalty when low-frequency wind/helmet noise is high:
+
+$$\text{fused} = (s_1 \times 0.35) + (\text{asr} \times 0.50) + (\text{spk} \times 0.15)$$
+
+$$\text{noisePenalty} = \text{clamp}(\text{noiseEstimateRms} \times 2.0,\ 0,\ 0.20) \times 0.25 \times 4.0$$
+
+$$\text{effectiveThreshold} = \text{clamp}(\text{baseThreshold} + \text{noisePenalty},\ 0.45,\ 0.90)$$
+
+A trigger is **accepted** only when `fused >= effectiveThreshold` **and** `asrMatchScore >= 0.40f`.
+
+### Helmet Audio Front-End DSP
+
+| Parameter | Default | Range | Description & Tuning Guidance |
+| :--- | :--- | :--- | :--- |
+| `hpfCutoffHz` | `150.0` Hz | `0.0` – `400.0` Hz | High-pass filter cutoff. Removes low-frequency wind buffeting and engine rumble. Increase to `200–250 Hz` for highway riding. |
+| `notchCenterHz` | `0.0` Hz (off) | `0.0` – `1000.0` Hz | Optional notch filter center frequency to attenuate a specific helmet/exhaust resonance peak. |
+| `denoiserEnabled` | `false` | `true` / `false` | Enables spectral/frame denoising before speech recognition. |
+| `gainNormBeforeKws` | `true` | `true` / `false` | Normalizes input gain before Stage 1 KWS to compensate for varying mic distances inside different helmets. |
+
+### Adaptive Bluetooth SCO State Machine
+
+| Parameter | Default | Range | Description & Tuning Guidance |
+| :--- | :--- | :--- | :--- |
+| `voiceAlwaysSco` | `false` | `true` / `false` | Forces Bluetooth HFP/SCO microphone link to stay open continuously (higher battery/lower audio quality, zero wake-up lag). |
+| `adaptiveSpeedThresholdKmh` | `35f` km/h | `10f` – `120f` | Speed threshold used by `AdaptiveScoStateMachine` to switch audio routing profiles while riding. |
+| `adaptiveParkedIdleMinutes` | `3` min | `1` – `30` | Idle timeout when parked before releasing SCO back to A2DP hi-fi music mode. |
+
+### Dataset & Storage Controls
+
+| Parameter | Default | Range | Description |
+| :--- | :--- | :--- | :--- |
+| `saveRideAudioClips` | `false` | `true` / `false` | Enables `PassiveClipRecorder` to save ride audio snippets for offline analysis. |
+| `recordingTakesCount` | `30` | `1` – `200` | Number of takes per session in `RecordDataScreen`. |
+| `dailyStorageCapMb` | `500` MB | `50` – `5000` MB | Maximum daily disk usage for recorded WAVs and metadata. |
+
+---
+
+## Model Setup
+
+Run the model download script to fetch and install the required Sherpa-ONNX models into `app/src/main/assets/models/`:
+
+```bash
+./scripts/download_models.sh
+```
+
+This downloads:
+- **KWS**: `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01` → `app/src/main/assets/models/kws/`
+- **Whisper STT**: `sherpa-onnx-whisper-base.en` → `app/src/main/assets/models/stt/`
+- **Parakeet STT**: `sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8` → `app/src/main/assets/models/parakeet/`
+
+> **Note**: Model binaries (`app/src/main/assets/models/`), `app/libs/*.aar`, and `calibration_data/` are gitignored to keep the repository lightweight.
+
+---
+
+## Fine-Tuning & Personal Calibration Guide
+
+To maximize wake-word and command accuracy for your specific **voice, helmet acoustics, and Bluetooth headset**:
+
+### 1. On-Device Dataset Collection (`RecordDataScreen`)
+1. Open Helone and navigate to **Record Data**.
+2. Record takes across your real riding environments (e.g., `visor_down`, `room_quiet`, `highway_wind`).
+3. Export the dataset as a `.zip` archive via `DatasetStorage` (e.g., `helone_dataset_*.zip`).
+
+### 2. Desktop Acoustic Calibration (`scripts/voice_calibration.py`)
+Use the interactive Python calibration tool on Linux (PipeWire/PulseAudio) to record 16 kHz mono WAVs directly from your Bluetooth headset (`bluez_input`), inspect spectral/RMS profiles, and test Sherpa-ONNX KWS + Whisper `base.en` offline:
+
+```bash
+python3 scripts/voice_calibration.py
+```
+
+It evaluates:
+- Wake phrases (`Hey Helone`, `Hey Rider` in normal and fast/casual tones)
+- App launch commands (`Open Mochy`, `Open BitChord`, `Open Maps`, `Open Instagram for me`, `Switch to WhatsApp`)
+- Media & call commands (`Change song`, `Rewind 10 seconds`, `Play some Hindi song`, `Call Gunjan`, `Call Vrinda`)
+- Outputs `analysis.json` with per-clip RMS, spectral profile, and recognition results.
+
+### 3. In-App ASR Benchmarking (`AsrBenchmarkRunner`)
+Use the **Debug Pipeline** screen (`DebugPipelineScreen.kt`) to run `AsrBenchmarkRunner` against your recorded takes, compare `WHISPER` vs `PARAKEET` latency/accuracy, and tune `hpfCutoffHz`, `stage1Threshold`, `stage1KeywordScore`, and `stage2AcceptThreshold` until false positives and missed wakes are minimized.
+
+---
+
+## Building & Releases
+
+Build the debug APK using Gradle:
+
+```bash
+./gradlew assembleDebug
+```
+
+The compiled APK is output to:
+`app/build/outputs/apk/debug/app-debug.apk`
+
+Pre-built release APKs are tracked in the [`releases/`](releases/) directory (and updated on each new compilation).
+
+---
+
+## Project Structure
+
+```text
+Helone/
+├── app/src/main/java/com/helone/
+│   ├── actions/          # AppLauncherAction, CallContactAction, CallControlAction, MediaControlAction
+│   ├── audio/            # BluetoothAudioRouter, HelmetAudioPreprocessor, VoiceFeedbackTts
+│   ├── core/             # Contracts & VoiceIntent definitions
+│   ├── data/             # HeloneSettings, DatasetStorage, WakeDataRecorder, PassiveClipRecorder
+│   ├── nlu/              # CommandParser, FuzzyAliasMatcher
+│   ├── pipeline/         # AudioRingBuffer, FusionScorer, WakeDetector, WakePhoneticMatcher
+│   ├── service/          # VoiceAgentForegroundService, AdaptiveScoStateMachine, AgentNotificationListener
+│   ├── speech/           # SherpaKwsEngine, SherpaSttEngine, AsrBackend, AsrBenchmarkRunner
+│   └── ui/               # MainActivity, DebugPipelineScreen, RecordDataScreen, PermissionChecklist
+├── scripts/
+│   ├── download_models.sh
+│   └── voice_calibration.py
+├── releases/             # Compiled APK releases
+└── README.md
+```

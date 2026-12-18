@@ -1,0 +1,285 @@
+package com.helone.nlu
+
+import com.helone.core.CommandInterpreter
+import com.helone.core.VoiceIntent
+import java.util.Locale
+
+/**
+ * Deterministic grammar-based NLU parser mapping voice transcripts to [VoiceIntent].
+ *
+ * Enforces strict priority order:
+ * 1. Media-stop phrases (`stop music` -> PauseMedia) vs hard `stop`/`cancel` -> Cancel
+ * 2. Incoming/active call control (answer / decline / end call)
+ * 3. Outgoing contact calling (`call <name>`)
+ * 4. Relative media seeking (`rewind 10 seconds`, `forward 10 seconds`)
+ * 5. Media track/playback controls (`next song`, `change song`, `previous song`, `pause`, `resume`)
+ * 6. Song/genre search (`play some Hindi song`, `play Punjabi song`)
+ * 7. App launch commands (`open`, `switch to`, `launch`, etc.) via [FuzzyAliasMatcher]
+ * 8. Fallback to [VoiceIntent.Unknown]
+ */
+class CommandParser(
+    private val aliasMatcher: FuzzyAliasMatcher
+) : CommandInterpreter {
+
+    override fun parse(transcript: String): VoiceIntent {
+        val cleaned = normalizeTranscript(transcript)
+        if (cleaned.isEmpty()) {
+            return VoiceIntent.Unknown
+        }
+
+        val normalized = stripLeadingFiller(cleaned)
+        if (normalized.isEmpty()) {
+            return VoiceIntent.Unknown
+        }
+
+        if (normalized in PAUSE_PHRASES) {
+            return VoiceIntent.PauseMedia
+        }
+
+        val tokens = normalized.split(' ')
+        if (normalized in CANCEL_PHRASES || tokens.any { it in CANCEL_WORDS }) {
+            return VoiceIntent.Cancel
+        }
+
+        when (normalized) {
+            in ANSWER_PHRASES -> return VoiceIntent.AnswerCall
+            in DECLINE_PHRASES -> return VoiceIntent.DeclineCall
+            in END_CALL_PHRASES -> return VoiceIntent.EndCall
+        }
+
+        val callTarget = CALL_COMMAND_REGEX.matchEntire(normalized)?.groupValues?.getOrNull(2)?.trim()
+        if (!callTarget.isNullOrEmpty()) {
+            val contactQuery = stripTrailingPolite(callTarget)
+            if (contactQuery.isNotEmpty()) {
+                return VoiceIntent.CallContact(contactQuery)
+            }
+        }
+
+        parseSeekIntent(normalized)?.let { return it }
+
+        val mediaClean = stripTrailingPolite(normalized)
+        when (mediaClean) {
+            "stay listening", "keep listening", "always listen" -> return VoiceIntent.StayListening
+            "music mode", "hifi mode", "hi fi mode" -> return VoiceIntent.MusicMode
+            in NEXT_TRACK_PHRASES -> return VoiceIntent.NextTrack
+            in PREVIOUS_TRACK_PHRASES -> return VoiceIntent.PreviousTrack
+            in PAUSE_PHRASES -> return VoiceIntent.PauseMedia
+            in RESUME_PHRASES -> return VoiceIntent.ResumeMedia
+            in PLAY_PAUSE_PHRASES -> return VoiceIntent.PlayPauseMedia
+        }
+
+        val playQueryRaw = PLAY_COMMAND_REGEX.matchEntire(normalized)?.groupValues?.getOrNull(1)?.trim()
+        if (!playQueryRaw.isNullOrEmpty()) {
+            val playClean = stripTrailingPolite(playQueryRaw)
+                .removePrefix("some ")
+                .removePrefix("a ")
+                .removePrefix("me ")
+                .trim()
+            if (playClean in NEXT_TRACK_AFTER_PLAY) {
+                return VoiceIntent.NextTrack
+            }
+            if (playClean in PREVIOUS_TRACK_AFTER_PLAY) {
+                return VoiceIntent.PreviousTrack
+            }
+            if (playClean.isNotEmpty()) {
+                val isMediaContent = MEDIA_CONTENT_HINTS.any { playClean.contains(it) }
+                if (!isMediaContent) {
+                    val appMatch = aliasMatcher.match(playClean)
+                    if (appMatch != null && appMatch.confidence >= PLAY_APP_MIN_CONFIDENCE) {
+                        return VoiceIntent.OpenApp(appMatch.app.packageName, appMatch.app.label)
+                    }
+                }
+                return VoiceIntent.PlayQuery(playClean)
+            }
+        }
+
+        val appQuery = OPEN_COMMAND_REGEX.matchEntire(normalized)?.groupValues?.getOrNull(2)?.trim()
+        if (!appQuery.isNullOrEmpty()) {
+            val match = aliasMatcher.match(appQuery)
+            if (match != null && match.confidence >= FuzzyAliasMatcher.DEFAULT_MIN_CONFIDENCE) {
+                return VoiceIntent.OpenApp(
+                    packageName = match.app.packageName,
+                    label = match.app.label
+                )
+            }
+        }
+
+        return VoiceIntent.Unknown
+    }
+
+    private fun parseSeekIntent(normalized: String): VoiceIntent.SeekRelative? {
+        val rewindMatch = REWIND_REGEX.matchEntire(normalized)
+        if (rewindMatch != null) {
+            val seconds = rewindMatch.groupValues.getOrNull(2)?.toIntOrNull() ?: DEFAULT_SEEK_SECONDS
+            return VoiceIntent.SeekRelative(-seconds.coerceIn(1, MAX_SEEK_SECONDS))
+        }
+
+        val forwardMatch = FORWARD_REGEX.matchEntire(normalized)
+        if (forwardMatch != null) {
+            val seconds = forwardMatch.groupValues.getOrNull(2)?.toIntOrNull() ?: DEFAULT_SEEK_SECONDS
+            return VoiceIntent.SeekRelative(seconds.coerceIn(1, MAX_SEEK_SECONDS))
+        }
+
+        return null
+    }
+
+    private fun stripLeadingFiller(normalized: String): String {
+        var current = normalized
+        var changed = true
+        while (changed) {
+            changed = false
+            for (prefix in LEADING_FILLERS) {
+                if (current.startsWith("$prefix ")) {
+                    current = current.removePrefix("$prefix ").trimStart()
+                    changed = true
+                }
+            }
+        }
+        return current
+    }
+
+    private fun stripTrailingPolite(text: String): String {
+        var current = text.trim()
+        var changed = true
+        while (changed) {
+            changed = false
+            for (suffix in TRAILING_POLITE) {
+                if (current.endsWith(" $suffix")) {
+                    current = current.removeSuffix(" $suffix").trimEnd()
+                    changed = true
+                }
+            }
+        }
+        return current
+    }
+
+    private fun normalizeTranscript(transcript: String): String =
+        transcript.lowercase(Locale.ROOT)
+            .replace(NON_ALNUM_SPACE_REGEX, " ")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
+
+    companion object {
+        private const val DEFAULT_SEEK_SECONDS = 10
+        private const val MAX_SEEK_SECONDS = 300
+        private const val PLAY_APP_MIN_CONFIDENCE = 0.85
+
+        private val NON_ALNUM_SPACE_REGEX = Regex("[^a-z0-9\\s]")
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
+        private val OPEN_COMMAND_REGEX = Regex(
+            "^(open|launch|start|switch\\s+to|so\\s+it\\s+s\\s+to|so\\s+it\\s+s\\s+too|so\\s+its\\s+to|so\\s+its\\s+too|go\\s+to|take\\s+me\\s+to|bring\\s+up|show)\\s+(.+)$"
+        )
+        private val CALL_COMMAND_REGEX = Regex("^(call|phone|dial|ring)\\s+(.+)$")
+        private val PLAY_COMMAND_REGEX = Regex("^(?:play|listen)\\s+(.+)$")
+
+        private val REWIND_REGEX = Regex(
+            "^(rewind|revive|skip\\s+back|go\\s+back|seek\\s+back|backward|back)(?:\\s+(\\d+)\\s*(?:s|sec|secs|second|seconds))?(?:\\s+.*)?$"
+        )
+        private val FORWARD_REGEX = Regex(
+            "^(fast\\s+forward|forward|skip\\s+forward|seek\\s+forward|skip\\s+ahead|ahead)(?:\\s+(\\d+)\\s*(?:s|sec|secs|second|seconds))?(?:\\s+.*)?$"
+        )
+
+        private val LEADING_FILLERS = listOf(
+            "can you", "could you", "would you", "i want to",
+            "hey", "ok", "okay", "please", "just", "helone", "rider"
+        )
+        private val TRAILING_POLITE = listOf(
+            "for me", "right now", "on my phone", "please", "now", "bro", "buddy", "man"
+        )
+
+        private val CANCEL_PHRASES = setOf(
+            "stop",
+            "cancel",
+            "never mind",
+            "nevermind",
+            "abort"
+        )
+        private val CANCEL_WORDS = setOf("stop", "cancel")
+
+        private val ANSWER_PHRASES = setOf(
+            "answer",
+            "answer call",
+            "answer the call",
+            "pick up",
+            "accept",
+            "accept call"
+        )
+
+        private val DECLINE_PHRASES = setOf(
+            "decline",
+            "decline call",
+            "reject",
+            "reject call",
+            "ignore",
+            "ignore call"
+        )
+
+        private val END_CALL_PHRASES = setOf(
+            "end call",
+            "hang up",
+            "cut call",
+            "disconnect"
+        )
+
+        private val NEXT_TRACK_PHRASES = setOf(
+            "next",
+            "next song",
+            "next track",
+            "change song",
+            "james song",
+            "change the song",
+            "change this song",
+            "change this entire song",
+            "change entire song",
+            "skip song",
+            "skip track",
+            "skip this song"
+        )
+
+        private val NEXT_TRACK_AFTER_PLAY = setOf(
+            "next song", "next track", "different song", "another song", "the next song"
+        )
+
+        private val PREVIOUS_TRACK_PHRASES = setOf(
+            "previous",
+            "previous song",
+            "previous track",
+            "prev song",
+            "last song",
+            "go back a song"
+        )
+
+        private val PREVIOUS_TRACK_AFTER_PLAY = setOf(
+            "previous song", "previous track", "the previous song", "last song"
+        )
+
+        private val PAUSE_PHRASES = setOf(
+            "pause",
+            "pause music",
+            "pause song",
+            "pause the song",
+            "pause playback",
+            "stop music",
+            "stop the music",
+            "stop song",
+            "stop playing"
+        )
+
+        private val RESUME_PHRASES = setOf(
+            "resume",
+            "resume music",
+            "resume song",
+            "continue music",
+            "continue playing",
+            "play music",
+            "play song"
+        )
+
+        private val PLAY_PAUSE_PHRASES = setOf("play pause")
+
+        private val MEDIA_CONTENT_HINTS = listOf(
+            "song", "music", "track", "hindi", "punjabi", "english", "playlist", "album", "lofi"
+        )
+    }
+}
