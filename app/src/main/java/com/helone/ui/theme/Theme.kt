@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -73,6 +76,12 @@ private val DarkColorScheme = darkColorScheme(
 
 private val HeloneTypography = Typography()
 
+private val HeloneShapes = Shapes(
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
 /**
  * Material 3 theme for Helone with Android 12+ dynamic color and edge-to-edge bar styling.
  */
@@ -129,6 +138,7 @@ fun HeloneTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = HeloneTypography,
+        shapes = HeloneShapes,
         content = content
     )
 }

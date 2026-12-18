@@ -95,6 +95,32 @@
         </receiver>
 
         <receiver
+            android:name=".widget.HeloneWideWidget"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.helone.widget.ACTION_TOGGLE_RIDE_WIDE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_helone_wide_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.HeloneCardWidget"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.helone.widget.ACTION_TOGGLE_RIDE_CARD" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_helone_card_info" />
+        </receiver>
+
+        <receiver
             android:name=".service.BluetoothAutoStartReceiver"
             android:enabled="true"
             android:exported="true">

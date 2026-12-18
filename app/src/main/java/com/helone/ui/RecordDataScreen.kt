@@ -1,5 +1,8 @@
 package com.helone.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -98,7 +101,11 @@ fun RecordDataScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 1. Passive Ride Clips Setting
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        val cardModifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy))
+
+        ElevatedCard(modifier = cardModifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -131,11 +138,17 @@ fun RecordDataScreen(
                         }
                     )
                 }
+                val storageCapMb = settings.dailyStorageCapMb.coerceAtLeast(1).toFloat()
+                val storageFraction = (usedMb.toFloat() / storageCapMb).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { storageFraction },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
         // 2. Guided Wake-Phrase Recording
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ElevatedCard(modifier = cardModifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,7 +247,7 @@ fun RecordDataScreen(
         }
 
         // 3. Candidate Phrase Test
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ElevatedCard(modifier = cardModifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -297,7 +310,7 @@ fun RecordDataScreen(
             promptListText.lines().map { it.trim() }.filter { it.isNotEmpty() }
         }
         val currentPrompt = prompts.getOrNull(promptIndex % maxOf(1, prompts.size)) ?: "Hey Helone open Maps"
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ElevatedCard(modifier = cardModifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -351,7 +364,7 @@ fun RecordDataScreen(
         }
 
         // 4. Export Dataset ZIP
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ElevatedCard(modifier = cardModifier) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

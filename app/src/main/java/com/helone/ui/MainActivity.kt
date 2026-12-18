@@ -6,6 +6,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +32,8 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -34,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -41,11 +50,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +73,7 @@ import com.helone.core.AgentUiState
 import com.helone.core.HeloneServiceActions
 import com.helone.core.HeloneStateStore
 import com.helone.core.RideMode
+import com.helone.data.AppThemeMode
 import com.helone.ui.theme.HeloneTheme
 
 /**
@@ -81,32 +93,49 @@ class MainActivity : ComponentActivity() {
             com.helone.data.HeloneSettingsStore.init(this)
             val settings by com.helone.data.HeloneSettingsStore.settings.collectAsState()
             HeloneTheme(themeMode = settings.themeMode) {
-                val uiState by HeloneStateStore.uiState.collectAsState()
-                HeloneScreen(
-                    uiState = uiState,
-                    onToggleService = { start ->
-                        if (start) {
-                            startForegroundServiceAction(HeloneServiceActions.ACTION_START_RIDE) {
-                                putExtra(HeloneServiceActions.EXTRA_RIDE_MODE, uiState.rideMode.name)
+                if (!settings.onboardingCompleted) {
+                    OnboardingScreen(
+                        onFinish = {
+                            com.helone.data.HeloneSettingsStore.update(this) {
+                                it.copy(onboardingCompleted = true)
                             }
-                        } else if (uiState.isServiceRunning) {
-                            startService(serviceIntent(HeloneServiceActions.ACTION_STOP_RIDE))
                         }
-                    },
-                    onSelectRideMode = { mode ->
-                        HeloneStateStore.update { it.copy(rideMode = mode) }
-                        if (HeloneStateStore.uiState.value.isServiceRunning) {
-                            startService(
-                                serviceIntent(HeloneServiceActions.ACTION_SET_MODE).apply {
-                                    putExtra(HeloneServiceActions.EXTRA_RIDE_MODE, mode.name)
+                    )
+                } else {
+                    val uiState by HeloneStateStore.uiState.collectAsState()
+                    HeloneScreen(
+                        uiState = uiState,
+                        isAmoled = settings.themeMode == AppThemeMode.AMOLED_BLACK,
+                        onToggleService = { start ->
+                            if (start) {
+                                startForegroundServiceAction(HeloneServiceActions.ACTION_START_RIDE) {
+                                    putExtra(HeloneServiceActions.EXTRA_RIDE_MODE, uiState.rideMode.name)
                                 }
-                            )
+                            } else if (uiState.isServiceRunning) {
+                                startService(serviceIntent(HeloneServiceActions.ACTION_STOP_RIDE))
+                            }
+                        },
+                        onSelectRideMode = { mode ->
+                            HeloneStateStore.update { it.copy(rideMode = mode) }
+                            if (HeloneStateStore.uiState.value.isServiceRunning) {
+                                startService(
+                                    serviceIntent(HeloneServiceActions.ACTION_SET_MODE).apply {
+                                        putExtra(HeloneServiceActions.EXTRA_RIDE_MODE, mode.name)
+                                    }
+                                )
+                            }
+                        },
+                        onTestListen = {
+                            startForegroundServiceAction(HeloneServiceActions.ACTION_TEST_LISTEN)
+                        },
+                        onOpenMaps = {
+                            val mapsIntent = packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
+                            if (mapsIntent != null) {
+                                startActivity(mapsIntent)
+                            }
                         }
-                    },
-                    onTestListen = {
-                        startForegroundServiceAction(HeloneServiceActions.ACTION_TEST_LISTEN)
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -155,9 +184,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HeloneScreen(
     uiState: AgentUiState,
+    isAmoled: Boolean,
     onToggleService: (Boolean) -> Unit,
     onSelectRideMode: (RideMode) -> Unit,
-    onTestListen: () -> Unit
+    onTestListen: () -> Unit,
+    onOpenMaps: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -214,7 +245,15 @@ private fun HeloneScreen(
             ) {
                 RideStatusCard(
                     uiState = uiState,
+                    isAmoled = isAmoled,
                     onToggleService = onToggleService
+                )
+
+                QuickActionsRow(
+                    onTestListen = onTestListen,
+                    onMusicMode = { onSelectRideMode(RideMode.EARBUD_TAP_HIFI) },
+                    onWakeWordMode = { onSelectRideMode(RideMode.WAKE_WORD_SCO) },
+                    onOpenMaps = onOpenMaps
                 )
 
                 TriggerModeSelector(
@@ -224,6 +263,7 @@ private fun HeloneScreen(
 
                 DeskTestingCard(
                     uiState = uiState,
+                    isAmoled = isAmoled,
                     onTestListen = onTestListen
                 )
 
@@ -238,9 +278,13 @@ private fun HeloneScreen(
 @Composable
 private fun RideStatusCard(
     uiState: AgentUiState,
+    isAmoled: Boolean,
     onToggleService: (Boolean) -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy))
+    val cardContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -298,6 +342,50 @@ private fun RideStatusCard(
                 text = uiState.modelStatus,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+
+    if (isAmoled) {
+        OutlinedCard(
+            modifier = cardModifier,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            cardContent()
+        }
+    } else {
+        ElevatedCard(modifier = cardModifier) {
+            cardContent()
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsRow(
+    onTestListen: () -> Unit,
+    onMusicMode: () -> Unit,
+    onWakeWordMode: () -> Unit,
+    onOpenMaps: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilledTonalButton(onClick = onTestListen) {
+            Text("Test Listen")
+        }
+        FilledTonalButton(onClick = onMusicMode) {
+            Text("Music Mode")
+        }
+        FilledTonalButton(onClick = onWakeWordMode) {
+            Text("Wake Word")
+        }
+        FilledTonalButton(onClick = onOpenMaps) {
+            Text("Maps")
         }
     }
 }
@@ -427,9 +515,18 @@ private fun TriggerModeSelector(
 @Composable
 private fun DeskTestingCard(
     uiState: AgentUiState,
+    isAmoled: Boolean,
     onTestListen: () -> Unit
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    var hiddenLogHead by remember { mutableStateOf<String?>(null) }
+    val visibleLogs = remember(uiState.logs, hiddenLogHead) {
+        val head = hiddenLogHead
+        if (head == null) uiState.logs else uiState.logs.takeWhile { it != head }
+    }
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy))
+    val cardContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -469,11 +566,22 @@ private fun DeskTestingCard(
 
             HorizontalDivider()
 
-            Text(
-                text = "Recent Logs",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Recent Logs",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (visibleLogs.isNotEmpty()) {
+                    TextButton(onClick = { hiddenLogHead = uiState.logs.firstOrNull() }) {
+                        Text("Clear")
+                    }
+                }
+            }
 
             Surface(
                 modifier = Modifier
@@ -482,7 +590,7 @@ private fun DeskTestingCard(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
             ) {
-                if (uiState.logs.isEmpty()) {
+                if (visibleLogs.isEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -502,7 +610,7 @@ private fun DeskTestingCard(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(uiState.logs) { logEntry ->
+                        items(visibleLogs) { logEntry ->
                             Text(
                                 text = logEntry,
                                 style = MaterialTheme.typography.bodySmall.copy(
@@ -514,6 +622,22 @@ private fun DeskTestingCard(
                     }
                 }
             }
+        }
+    }
+
+    if (isAmoled) {
+        OutlinedCard(
+            modifier = cardModifier,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            cardContent()
+        }
+    } else {
+        ElevatedCard(modifier = cardModifier) {
+            cardContent()
         }
     }
 }

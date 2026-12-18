@@ -52,6 +52,8 @@ data class HeloneSettings(
     val highwayVolumeBoost: Boolean = true,
     val disambiguationPrompts: Boolean = true,
     val ttsEnabled: Boolean = true,
+    val autoControlEnabled: Boolean = true,
+    val onboardingCompleted: Boolean = false,
     val customContactAliases: Map<String, String> = emptyMap(),
     val savedPlaces: Map<String, String> = emptyMap(),
     val customCommandAliases: Map<String, String> = emptyMap(),
@@ -89,6 +91,8 @@ object HeloneSettingsStore {
     private const val KEY_HIGHWAY_VOLUME_BOOST = "highway_volume_boost"
     private const val KEY_DISAMBIGUATION_PROMPTS = "disambiguation_prompts"
     private const val KEY_TTS_ENABLED = "tts_enabled"
+    private const val KEY_AUTO_CONTROL_ENABLED = "auto_control_enabled"
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     private const val KEY_CUSTOM_CONTACT_ALIASES = "custom_contact_aliases"
     private const val KEY_SAVED_PLACES = "saved_places"
     private const val KEY_CUSTOM_COMMAND_ALIASES = "custom_command_aliases"
@@ -132,6 +136,8 @@ object HeloneSettingsStore {
             highwayVolumeBoost = prefs.getBoolean(KEY_HIGHWAY_VOLUME_BOOST, true),
             disambiguationPrompts = prefs.getBoolean(KEY_DISAMBIGUATION_PROMPTS, true),
             ttsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, true),
+            autoControlEnabled = prefs.getBoolean(KEY_AUTO_CONTROL_ENABLED, true),
+            onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false),
             customContactAliases = deserializeMap(prefs.getString(KEY_CUSTOM_CONTACT_ALIASES, "")),
             savedPlaces = deserializeMap(prefs.getString(KEY_SAVED_PLACES, "")),
             customCommandAliases = deserializeMap(prefs.getString(KEY_CUSTOM_COMMAND_ALIASES, "")),
@@ -173,6 +179,8 @@ object HeloneSettingsStore {
             .putBoolean(KEY_HIGHWAY_VOLUME_BOOST, updated.highwayVolumeBoost)
             .putBoolean(KEY_DISAMBIGUATION_PROMPTS, updated.disambiguationPrompts)
             .putBoolean(KEY_TTS_ENABLED, updated.ttsEnabled)
+            .putBoolean(KEY_AUTO_CONTROL_ENABLED, updated.autoControlEnabled)
+            .putBoolean(KEY_ONBOARDING_COMPLETED, updated.onboardingCompleted)
             .putString(KEY_CUSTOM_CONTACT_ALIASES, serializeMap(updated.customContactAliases))
             .putString(KEY_SAVED_PLACES, serializeMap(updated.savedPlaces))
             .putString(KEY_CUSTOM_COMMAND_ALIASES, serializeMap(updated.customCommandAliases))
