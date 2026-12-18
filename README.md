@@ -28,6 +28,37 @@ Two-stage wake detection · Helmet-tuned DSP · On-device Whisper & Parakeet ASR
 
 ---
 
+## Why Helone? (For Newcomers)
+
+Riding a motorcycle with a full-face helmet and Bluetooth headset makes touching your phone impossible—and cloud voice assistants often fail when cell signal drops or wind noise kicks in.
+
+**Helone solves this in plain English:**
+1. **It listens locally on your phone** — no internet, no cloud servers, no waiting.
+2. **It filters out wind & engine rumble first** — so your voice comes through clearly even at highway speeds.
+3. **It double-checks before acting** — a fast wake-word detector hears *"Hey Helone"*, and a second speech recognizer confirms it so wind gusts don't trigger accidental calls.
+4. **It runs your command immediately** — call a contact, skip a song, rewind 10 seconds, or open Maps/WhatsApp hands-free.
+
+---
+
+## Design Principles
+
+| Principle | What It Means in Practice |
+| :--- | :--- |
+| **🛣️ Eyes-on-the-Road First** | Zero-touch voice operation with spoken TTS confirmation (`VoiceFeedbackTts`) so you never look down at the screen. |
+| **🔒 100% Offline & Private** | Every model (KWS, Whisper, Parakeet) runs on-device via `sherpa-onnx`. Your voice never leaves your phone. |
+| **🎧 Helmet-Acoustics-Aware** | Built-in High-Pass & Notch DSP filters + adaptive Bluetooth HFP/SCO routing tailored for inside-helmet microphones. |
+| **🎛️ Transparent & Tunable** | No black-box magic—every threshold, filter cutoff, and fusion weight is exposed and benchmarkable in-app. |
+
+---
+
+## App UI & Screens
+
+- **🏠 Main Dashboard (`MainActivity`)**: One-tap service toggle, live wake-pipeline status, Bluetooth SCO indicator, and quick access to permissions (`PermissionChecklist`).
+- **🎙️ Record Data (`RecordDataScreen`)**: Guided take recorder for capturing your own voice inside your helmet (`visor_down`, `room_quiet`, etc.) and exporting `.zip` datasets.
+- **🧪 Debug Pipeline (`DebugPipelineScreen`)**: Live telemetry, trigger history (`TriggerHistoryStore`), and on-device `AsrBenchmarkRunner` to test Whisper vs. Parakeet and tune thresholds.
+
+---
+
 ## Table of Contents
 
 - [Features](#features)
