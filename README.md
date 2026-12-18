@@ -1,6 +1,30 @@
-# Helone — Offline-First Helmet Voice Assistant for Android
+<div align="center">
 
-**Helone** is an offline-first, low-latency Android voice assistant engineered for **motorcycle riders and helmet Bluetooth headsets** (HFP/SCO). It combines a two-stage wake-word pipeline, helmet-tuned DSP audio preprocessing, on-device speech recognition (Sherpa-ONNX Whisper & NeMo Parakeet), deterministic NLU command parsing, and an in-app acoustic dataset recorder & benchmark suite.
+# 🏍️ Helone
+### Offline-First Helmet Voice Assistant for Android
+
+[![Platform](https://img.shields.io/badge/Platform-Android%2012%2B%20(API%2031%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Sherpa-ONNX](https://img.shields.io/badge/Speech-Sherpa--ONNX%202.0.4-009688?style=for-the-badge)](https://github.com/k2-fsa/sherpa-onnx)
+[![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-orange?style=for-the-badge)](#features)
+[![Release](https://img.shields.io/github/v/release/AkshuDevelop/Helone?style=for-the-badge&color=blue)](https://github.com/AkshuDevelop/Helone/releases/tag/v1.0.0)
+
+**Hands-free voice control engineered for motorcycle riders and Bluetooth helmet headsets (HFP/SCO).**  
+Two-stage wake detection · Helmet-tuned DSP · On-device Whisper & Parakeet ASR · Acoustic calibration suite
+
+[Download APK (v1.0.0)](https://github.com/AkshuDevelop/Helone/releases/tag/v1.0.0) · [Features](#features) · [Screenshots](#screenshots) · [Metrics & Tuning](#tunable-metrics--accuracy-parameters) · [Calibration Guide](#fine-tuning--personal-calibration-guide)
+
+</div>
+
+---
+
+## Screenshots
+
+<div align="center">
+  <img src="docs/screenshots/home.png" alt="Helone Home Screen" width="320" />
+  <br />
+  <sub><b>Helone Main Dashboard</b> — Wake pipeline status, Bluetooth SCO routing, and quick controls</sub>
+</div>
 
 ---
 
