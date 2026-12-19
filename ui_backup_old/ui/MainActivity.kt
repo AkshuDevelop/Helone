@@ -12,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -474,8 +475,8 @@ private fun TriggerModeSelector(
     onSelectMode: (RideMode) -> Unit
 ) {
     val options = listOf(
-        RideMode.WAKE_WORD_SCO to "Wake Word (Hands-Free)",
-        RideMode.EARBUD_TAP_HIFI to "Earbud Tap (Hi-Fi Music)"
+        RideMode.WAKE_WORD_SCO to "Wake Word",
+        RideMode.EARBUD_TAP_HIFI to "Earbud Tap"
     )
 
     Column(
@@ -538,13 +539,22 @@ private fun DeskTestingCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Desk Testing & Live Log",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalButton(onClick = onTestListen) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Desk Testing & Live Log",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Verify mic capture & command routing",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                FilledTonalButton(
+                    onClick = onTestListen,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Mic,
                         contentDescription = null,
@@ -555,16 +565,28 @@ private fun DeskTestingCard(
                 }
             }
 
-            ReadoutLine(
-                label = "Transcript",
-                value = uiState.lastTranscript.ifBlank { "No command captured yet" }
-            )
-            ReadoutLine(
-                label = "Action",
-                value = uiState.lastAction.ifBlank { "Waiting for command" }
-            )
-
-            HorizontalDivider()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ReadoutLine(
+                        label = "Transcript",
+                        value = uiState.lastTranscript.ifBlank { "No command captured yet" }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    ReadoutLine(
+                        label = "Last Action",
+                        value = uiState.lastAction.ifBlank { "Waiting for command" }
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -577,8 +599,15 @@ private fun DeskTestingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (visibleLogs.isNotEmpty()) {
-                    TextButton(onClick = { hiddenLogHead = uiState.logs.firstOrNull() }) {
-                        Text("Clear")
+                    TextButton(
+                        onClick = { hiddenLogHead = uiState.logs.firstOrNull() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(
+                            text = "Clear",
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }

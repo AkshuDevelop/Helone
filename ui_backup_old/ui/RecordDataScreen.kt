@@ -76,23 +76,6 @@ fun RecordDataScreen(
     var exportStatus by remember { mutableStateOf("") }
     var usedMb by remember { mutableStateOf(storage.totalUsedBytes() / (1024.0 * 1024.0)) }
 
-    var promptListText by remember {
-        mutableStateOf(
-            listOf(
-                "Hey Helone open Google Maps",
-                "Hey Helone open Mochy",
-                "Hey Helone open BitChord",
-                "Hey Helone call Gunjan",
-                "Hey Helone next song",
-                "Hey Helone pause music",
-                "Hey Helone answer call",
-                "Hey Helone end call"
-            ).joinToString("\n")
-        )
-    }
-    var promptIndex by remember { mutableIntStateOf(0) }
-    var promptStatus by remember { mutableStateOf("") }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -305,65 +288,7 @@ fun RecordDataScreen(
             }
         }
 
-        // 3b. Prompted Recording (manifest.jsonl)
-        val prompts = remember(promptListText) {
-            promptListText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        }
-        val currentPrompt = prompts.getOrNull(promptIndex % maxOf(1, prompts.size)) ?: "Hey Helone open Maps"
-        ElevatedCard(modifier = cardModifier) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Prompted Recording (manifest.jsonl)",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                OutlinedTextField(
-                    value = promptListText,
-                    onValueChange = { promptListText = it },
-                    label = { Text("Sentences (one per line)") },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = "Prompt ${if (prompts.isEmpty()) 0 else (promptIndex % prompts.size) + 1}/${prompts.size}: \"$currentPrompt\"",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            isRecording = true
-                            scope.launch {
-                                recorder.recordPromptedTake(currentPrompt, selectedCondition) { status ->
-                                    promptStatus = status
-                                }
-                                usedMb = storage.totalUsedBytes() / (1024.0 * 1024.0)
-                                isRecording = false
-                            }
-                        },
-                        enabled = !isRecording && prompts.isNotEmpty()
-                    ) {
-                        Text("Record Prompt")
-                    }
-                    OutlinedButton(
-                        onClick = { promptIndex++ },
-                        enabled = !isRecording && prompts.isNotEmpty()
-                    ) {
-                        Text("Next Prompt")
-                    }
-                }
-                if (promptStatus.isNotEmpty()) {
-                    Text(promptStatus, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-
-        // 4. Export Dataset ZIP
+        // 4. Export Dataset
         ElevatedCard(modifier = cardModifier) {
             Column(
                 modifier = Modifier
@@ -376,21 +301,21 @@ fun RecordDataScreen(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Folder: ${storage.datasetRoot.absolutePath}",
+                    text = "Your dataset is the collection of raw .wav audio recordings and .json metadata used for calibrating and tuning Helone to your helmet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 FilledTonalButton(
                     onClick = {
                         scope.launch {
-                            exportStatus = "Exporting ZIP..."
+                            exportStatus = "Exporting dataset ZIP..."
                             val zip = withContext(Dispatchers.IO) { storage.exportZip() }
                             exportStatus = "Exported: ${zip.absolutePath}"
                         }
                     },
                     enabled = !isRecording
                 ) {
-                    Text("Export ZIP")
+                    Text("Export Dataset")
                 }
                 if (exportStatus.isNotEmpty()) {
                     Text(

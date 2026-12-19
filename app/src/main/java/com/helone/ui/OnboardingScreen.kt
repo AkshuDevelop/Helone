@@ -10,8 +10,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -33,7 +38,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,26 +49,32 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.helone.ui.components.HeloneCard
+import com.helone.ui.theme.heloneColors
 
 /**
- * Calm 3-step Material 3 Expressive intro and runtime permission setup flow.
+ * 3-step Tarmac & Brass intro and runtime permission setup flow.
  */
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
+    val colors = MaterialTheme.heloneColors
     var step by remember { mutableIntStateOf(0) }
     val totalSteps = 3
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        containerColor = colors.canvas
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -79,10 +90,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 Text(
                     text = "Step ${step + 1} of $totalSteps",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.inkSecondary
                 )
                 if (step < totalSteps - 1) {
-                    TextButton(onClick = onFinish) {
+                    TextButton(
+                        onClick = onFinish,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = colors.inkSecondary
+                        )
+                    ) {
                         Text("Skip")
                     }
                 }
@@ -90,7 +106,13 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
             LinearProgressIndicator(
                 progress = { (step + 1) / totalSteps.toFloat() },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = colors.accent,
+                trackColor = colors.well,
+                strokeCap = StrokeCap.Round
             )
 
             AnimatedContent(
@@ -115,9 +137,16 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 if (step > 0) {
                     FilledTonalButton(
                         onClick = { step -= 1 },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.well,
+                            contentColor = colors.inkPrimary
+                        )
                     ) {
-                        Text("Back")
+                        Text("Back", fontWeight = FontWeight.Medium)
                     }
                 }
                 Button(
@@ -128,9 +157,19 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             onFinish()
                         }
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.accentInk
+                    )
                 ) {
-                    Text(if (step < totalSteps - 1) "Continue" else "Get Started")
+                    Text(
+                        text = if (step < totalSteps - 1) "Continue" else "Get Started",
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -139,6 +178,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
 @Composable
 private fun WelcomeStep() {
+    val colors = MaterialTheme.heloneColors
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -146,25 +186,34 @@ private fun WelcomeStep() {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Spacer(modifier = Modifier.height(12.dp))
-        Icon(
-            imageVector = Icons.Rounded.Mic,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(48.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.accentSoft)
+                .border(1.dp, colors.border, RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Mic,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(30.dp)
+            )
+        }
         Text(
             text = "Welcome to Helone",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            color = colors.inkPrimary
         )
         Text(
             text = "Your hands-free helmet voice assistant built for fast, safe, offline riding.",
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = colors.inkSecondary
         )
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        HeloneCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 FeatureRow(
@@ -189,6 +238,7 @@ private fun WelcomeStep() {
 
 @Composable
 private fun HowItWorksStep() {
+    val colors = MaterialTheme.heloneColors
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -199,22 +249,22 @@ private fun HowItWorksStep() {
         Text(
             text = "How It Works",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            color = colors.inkPrimary
         )
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        HeloneCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 FeatureRow(
                     icon = Icons.Rounded.Mic,
                     title = "Wake Word",
-                    description = "Use hands-free wake detection for calls, navigation, and media."
+                    description = "Say your wake phrase anytime to place calls, start navigation, or control music without touching your phone."
                 )
                 FeatureRow(
                     icon = Icons.Rounded.MusicNote,
-                    title = "Music Mode",
-                    description = "Keep crisp A2DP stereo active and trigger voice via earbud tap."
+                    title = "Earbud Tap",
+                    description = "Keep high-quality stereo music playing, then tap your earbud play/pause button whenever you want to speak a command."
                 )
                 FeatureRow(
                     icon = Icons.Rounded.Speed,
@@ -238,6 +288,7 @@ private fun HowItWorksStep() {
 
 @Composable
 private fun PermissionsStep() {
+    val colors = MaterialTheme.heloneColors
     val context = LocalContext.current
     val requiredPermissions = remember {
         buildList {
@@ -251,7 +302,7 @@ private fun PermissionsStep() {
         }
     }
 
-    var refreshTick by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -268,16 +319,16 @@ private fun PermissionsStep() {
         Text(
             text = "Permissions Setup",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            color = colors.inkPrimary
         )
         Text(
             text = "Grant these permissions so Helone can listen over your earbuds, place calls, and adapt to ride speed.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = colors.inkSecondary
         )
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        HeloneCard(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 requiredPermissions.forEach { (permission, label) ->
@@ -298,16 +349,36 @@ private fun PermissionsStep() {
                             },
                             contentDescription = null,
                             tint = if (granted) {
-                                MaterialTheme.colorScheme.primary
+                                colors.statusOk
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                                colors.inkTertiary
+                            },
+                            modifier = Modifier.size(22.dp)
                         )
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodyMedium,
+                            color = if (granted) colors.inkPrimary else colors.inkSecondary,
                             modifier = Modifier.weight(1f)
                         )
+                        if (!granted) {
+                            Button(
+                                onClick = { launcher.launch(arrayOf(permission)) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.accentInk
+                                )
+                            ) {
+                                Text(
+                                    text = "Grant",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -316,15 +387,23 @@ private fun PermissionsStep() {
             onClick = {
                 launcher.launch(requiredPermissions.map { it.first }.toTypedArray())
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colors.well,
+                contentColor = colors.inkPrimary
+            )
         ) {
             Icon(
                 imageVector = Icons.Rounded.Bluetooth,
                 contentDescription = null,
+                tint = colors.accent,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.size(8.dp))
-            Text("Grant Permissions")
+            Text("Grant All Permissions", fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -335,6 +414,7 @@ private fun FeatureRow(
     title: String,
     description: String
 ) {
+    val colors = MaterialTheme.heloneColors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -343,19 +423,20 @@ private fun FeatureRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = colors.accent,
             modifier = Modifier.size(24.dp)
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                color = colors.inkPrimary
             )
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colors.inkSecondary
             )
         }
     }

@@ -6,80 +6,50 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.BluetoothDisabled
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.helone.core.AgentState
 import com.helone.core.AgentUiState
+import com.helone.core.AgentState
 import com.helone.core.HeloneServiceActions
 import com.helone.core.HeloneStateStore
 import com.helone.core.RideMode
-import com.helone.data.AppThemeMode
+import com.helone.data.HeloneSettingsStore
+import com.helone.ui.components.HeloneBottomNavBar
+import com.helone.ui.components.HeloneTab
 import com.helone.ui.theme.HeloneTheme
+import com.helone.ui.theme.LocalHeloneColors
 
 /**
- * Main Material 3 control surface for Helone and entry point for earbud VOICE_COMMAND triggers.
+ * Main Tarmac & Brass control surface for Helone and entry point for earbud VOICE_COMMAND triggers.
  */
 class MainActivity : ComponentActivity() {
+
+    private var pendingSharedPlace by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,16 +57,22 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && handleVoiceCommandIntent(intent, fromOnCreate = true)) {
             return
         }
+        if (savedInstanceState == null) {
+            handleShareIntent(intent)
+        }
 
         enableEdgeToEdge()
         setContent {
-            com.helone.data.HeloneSettingsStore.init(this)
-            val settings by com.helone.data.HeloneSettingsStore.settings.collectAsState()
-            HeloneTheme(themeMode = settings.themeMode) {
+            HeloneSettingsStore.init(this)
+            val settings by HeloneSettingsStore.settings.collectAsState()
+            HeloneTheme(
+                themeMode = settings.themeMode,
+                accentPalette = settings.accentPalette
+            ) {
                 if (!settings.onboardingCompleted) {
                     OnboardingScreen(
                         onFinish = {
-                            com.helone.data.HeloneSettingsStore.update(this) {
+                            HeloneSettingsStore.update(this) {
                                 it.copy(onboardingCompleted = true)
                             }
                         }
@@ -105,7 +81,6 @@ class MainActivity : ComponentActivity() {
                     val uiState by HeloneStateStore.uiState.collectAsState()
                     HeloneScreen(
                         uiState = uiState,
-                        isAmoled = settings.themeMode == AppThemeMode.AMOLED_BLACK,
                         onToggleService = { start ->
                             if (start) {
                                 startForegroundServiceAction(HeloneServiceActions.ACTION_START_RIDE) {
@@ -114,6 +89,9 @@ class MainActivity : ComponentActivity() {
                             } else if (uiState.isServiceRunning) {
                                 startService(serviceIntent(HeloneServiceActions.ACTION_STOP_RIDE))
                             }
+                        },
+                        onManualWake = {
+                            startForegroundServiceAction(HeloneServiceActions.ACTION_TEST_LISTEN)
                         },
                         onSelectRideMode = { mode ->
                             HeloneStateStore.update { it.copy(rideMode = mode) }
@@ -124,15 +102,19 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
-                        },
-                        onTestListen = {
-                            startForegroundServiceAction(HeloneServiceActions.ACTION_TEST_LISTEN)
-                        },
-                        onOpenMaps = {
-                            val mapsIntent = packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
-                            if (mapsIntent != null) {
-                                startActivity(mapsIntent)
+                        }
+                    )
+                }
+
+                pendingSharedPlace?.let { sharedPlace ->
+                    SaveSharedPlaceDialog(
+                        sharedPlace = sharedPlace,
+                        onDismiss = { pendingSharedPlace = null },
+                        onSave = { placeName ->
+                            HeloneSettingsStore.update(this@MainActivity) {
+                                it.copy(savedPlaces = it.savedPlaces + (placeName to sharedPlace))
                             }
+                            pendingSharedPlace = null
                         }
                     )
                 }
@@ -144,6 +126,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleVoiceCommandIntent(intent, fromOnCreate = false)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+        if (!sharedText.isNullOrBlank()) {
+            pendingSharedPlace = sharedText
+        }
     }
 
     private fun handleVoiceCommandIntent(intent: Intent?, fromOnCreate: Boolean): Boolean {
@@ -180,484 +171,175 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HeloneScreen(
     uiState: AgentUiState,
-    isAmoled: Boolean,
     onToggleService: (Boolean) -> Unit,
-    onSelectRideMode: (RideMode) -> Unit,
-    onTestListen: () -> Unit,
-    onOpenMaps: () -> Unit
+    onManualWake: () -> Unit,
+    onSelectRideMode: (RideMode) -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableStateOf(HeloneTab.RIDE) }
+    val settings by HeloneSettingsStore.settings.collectAsState()
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = when (selectedTab) {
-                            1 -> "Record Data"
-                            2 -> "Pipeline Debug"
-                            else -> "Helone"
-                        },
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            )
-        },
+        containerColor = LocalHeloneColors.current.canvas,
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
-                    label = { Text("Ride") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
-                    label = { Text("Record Data") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Rounded.Bluetooth, contentDescription = null) },
-                    label = { Text("Settings") }
-                )
-            }
+            HeloneBottomNavBar(
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it }
+            )
         }
     ) { innerPadding ->
-        if (selectedTab == 1) {
-            RecordDataScreen(modifier = Modifier.padding(innerPadding))
-        } else if (selectedTab == 2) {
-            DebugPipelineScreen(modifier = Modifier.padding(innerPadding))
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                RideStatusCard(
-                    uiState = uiState,
-                    isAmoled = isAmoled,
-                    onToggleService = onToggleService
+        when (selectedTab) {
+            HeloneTab.RIDE -> {
+                val triggerMode = if (uiState.rideMode == RideMode.EARBUD_TAP_HIFI) {
+                    RideTriggerMode.EARBUD_TAP
+                } else {
+                    RideTriggerMode.WAKE_WORD
+                }
+                val deviceName = uiState.activeInputDevice.uppercase()
+                val routeBadge = when {
+                    uiState.btHeadsetConnected && uiState.scoActive -> "$deviceName · SCO"
+                    uiState.btHeadsetConnected -> "$deviceName · A2DP"
+                    else -> deviceName
+                }
+                val statusLabel = when (uiState.agentState) {
+                    AgentState.LISTENING_WAKE -> "LISTENING"
+                    AgentState.CAPTURING_CMD -> "WOKEN · CAPTURING"
+                    AgentState.PROCESSING -> "TRANSCRIBING"
+                    AgentState.SPEAKING_TTS -> "SPEAKING"
+                    AgentState.COOLDOWN -> "COOLDOWN"
+                    AgentState.IDLE -> "STANDBY"
+                }
+                val recent = uiState.logs.take(3).map { entry ->
+                    RideCommandLog(
+                        command = entry.take(42),
+                        timestamp = "",
+                        matched = !entry.contains("miss", ignoreCase = true) && !entry.contains("error", ignoreCase = true)
+                    )
+                }
+                RideScreen(
+                    isRideActive = uiState.isServiceRunning,
+                    onToggleRide = { onToggleService(!uiState.isServiceRunning) },
+                    modifier = Modifier.padding(innerPadding),
+                    speedKmh = 0,
+                    speedCapKmh = settings.adaptiveSpeedThresholdKmh.toInt(),
+                    statusLabel = statusLabel,
+                    audioRouteLabel = routeBadge,
+                    isAudioRouteConnected = uiState.btHeadsetConnected,
+                    audioRouteDetail = if (uiState.scoActive) "BT SCO 16kHz" else "Hi-Fi A2DP",
+                    asrEngineLabel = settings.asrBackend.name.lowercase().replaceFirstChar { it.uppercase() },
+                    asrEngineDetail = "${settings.wakeMode.name} · ${settings.commandCaptureTimeoutSec}s",
+                    triggerMode = triggerMode,
+                    onSelectTriggerMode = { mode ->
+                        onSelectRideMode(
+                            if (mode == RideTriggerMode.EARBUD_TAP) RideMode.EARBUD_TAP_HIFI else RideMode.WAKE_WORD_SCO
+                        )
+                    },
+                    onManualWake = onManualWake,
+                    recentCommands = recent
                 )
-
-                QuickActionsRow(
-                    onTestListen = onTestListen,
-                    onMusicMode = { onSelectRideMode(RideMode.EARBUD_TAP_HIFI) },
-                    onWakeWordMode = { onSelectRideMode(RideMode.WAKE_WORD_SCO) },
-                    onOpenMaps = onOpenMaps
-                )
-
-                TriggerModeSelector(
-                    selectedMode = uiState.rideMode,
-                    onSelectMode = onSelectRideMode
-                )
-
-                DeskTestingCard(
-                    uiState = uiState,
-                    isAmoled = isAmoled,
-                    onTestListen = onTestListen
-                )
-
-                PermissionChecklist()
-
-                Spacer(modifier = Modifier.height(8.dp))
+            }
+            HeloneTab.RECORD -> {
+                RecordDataScreen(modifier = Modifier.padding(innerPadding))
+            }
+            HeloneTab.SETTINGS -> {
+                SettingsScreen(modifier = Modifier.padding(innerPadding))
             }
         }
     }
 }
 
 @Composable
-private fun RideStatusCard(
-    uiState: AgentUiState,
-    isAmoled: Boolean,
-    onToggleService: (Boolean) -> Unit
+private fun SaveSharedPlaceDialog(
+    sharedPlace: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
 ) {
-    val cardModifier = Modifier
-        .fillMaxWidth()
-        .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy))
-    val cardContent: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+    val colors = LocalHeloneColors.current
+    var placeName by remember(sharedPlace) { mutableStateOf("") }
+    val presets = listOf("Home", "Work", "College")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        titleContentColor = colors.inkPrimary,
+        textContentColor = colors.inkSecondary,
+        title = {
+            Text(
+                text = "Save Place to HELONE",
+                fontWeight = FontWeight.SemiBold,
+                color = colors.inkPrimary
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = sharedPlace,
+                    fontSize = 12.sp,
+                    color = colors.inkSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = if (uiState.isServiceRunning) "Ride Service Active" else "Ride Service Stopped",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    AgentStateBadge(agentState = uiState.agentState)
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Switch(
-                    checked = uiState.isServiceRunning,
-                    onCheckedChange = onToggleService
-                )
-            }
-
-            HorizontalDivider()
-
-            val btSummary = buildString {
-                append(if (uiState.btHeadsetConnected) "Headset Connected" else "Headset Disconnected")
-                append(" • ")
-                append(if (uiState.scoActive) "SCO Active" else uiState.activeInputDevice)
-                append(" • ")
-                append(uiState.adaptiveStatus)
-            }
-
-            StatusSummaryRow(
-                icon = if (uiState.btHeadsetConnected) {
-                    Icons.Rounded.Bluetooth
-                } else {
-                    Icons.Rounded.BluetoothDisabled
-                },
-                text = btSummary,
-                tint = if (uiState.btHeadsetConnected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-
-            StatusSummaryRow(
-                icon = Icons.Rounded.GraphicEq,
-                text = uiState.modelStatus,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-
-    if (isAmoled) {
-        OutlinedCard(
-            modifier = cardModifier,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            )
-        ) {
-            cardContent()
-        }
-    } else {
-        ElevatedCard(modifier = cardModifier) {
-            cardContent()
-        }
-    }
-}
-
-@Composable
-private fun QuickActionsRow(
-    onTestListen: () -> Unit,
-    onMusicMode: () -> Unit,
-    onWakeWordMode: () -> Unit,
-    onOpenMaps: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilledTonalButton(onClick = onTestListen) {
-            Text("Test Listen")
-        }
-        FilledTonalButton(onClick = onMusicMode) {
-            Text("Music Mode")
-        }
-        FilledTonalButton(onClick = onWakeWordMode) {
-            Text("Wake Word")
-        }
-        FilledTonalButton(onClick = onOpenMaps) {
-            Text("Maps")
-        }
-    }
-}
-
-@Composable
-private fun AgentStateBadge(agentState: AgentState) {
-    val (label, containerColor, contentColor) = agentStateStyle(agentState)
-    Surface(
-        shape = CircleShape,
-        color = containerColor
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun agentStateStyle(state: AgentState): Triple<String, Color, Color> = when (state) {
-    AgentState.IDLE -> Triple(
-        "IDLE",
-        MaterialTheme.colorScheme.surfaceVariant,
-        MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    AgentState.LISTENING_WAKE -> Triple(
-        "LISTENING WAKE",
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.onPrimaryContainer
-    )
-    AgentState.CAPTURING_CMD -> Triple(
-        "CAPTURING CMD",
-        MaterialTheme.colorScheme.tertiaryContainer,
-        MaterialTheme.colorScheme.onTertiaryContainer
-    )
-    AgentState.PROCESSING -> Triple(
-        "PROCESSING",
-        MaterialTheme.colorScheme.secondaryContainer,
-        MaterialTheme.colorScheme.onSecondaryContainer
-    )
-    AgentState.SPEAKING_TTS -> Triple(
-        "SPEAKING TTS",
-        MaterialTheme.colorScheme.primaryContainer,
-        MaterialTheme.colorScheme.onPrimaryContainer
-    )
-    AgentState.COOLDOWN -> Triple(
-        "COOLDOWN",
-        MaterialTheme.colorScheme.surfaceVariant,
-        MaterialTheme.colorScheme.onSurfaceVariant
-    )
-}
-
-@Composable
-private fun StatusSummaryRow(
-    icon: ImageVector,
-    text: String,
-    tint: Color
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TriggerModeSelector(
-    selectedMode: RideMode,
-    onSelectMode: (RideMode) -> Unit
-) {
-    val options = listOf(
-        RideMode.WAKE_WORD_SCO to "Wake Word (Hands-Free)",
-        RideMode.EARBUD_TAP_HIFI to "Earbud Tap (Hi-Fi Music)"
-    )
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = "Trigger Mode",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (mode, label) ->
-                val selected = selectedMode == mode
-                SegmentedButton(
-                    selected = selected,
-                    onClick = { onSelectMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = options.size
-                    ),
-                    icon = { SegmentedButtonDefaults.Icon(active = selected) },
-                    label = {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeskTestingCard(
-    uiState: AgentUiState,
-    isAmoled: Boolean,
-    onTestListen: () -> Unit
-) {
-    var hiddenLogHead by remember { mutableStateOf<String?>(null) }
-    val visibleLogs = remember(uiState.logs, hiddenLogHead) {
-        val head = hiddenLogHead
-        if (head == null) uiState.logs else uiState.logs.takeWhile { it != head }
-    }
-    val cardModifier = Modifier
-        .fillMaxWidth()
-        .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy))
-    val cardContent: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Desk Testing & Live Log",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalButton(onClick = onTestListen) {
-                    Icon(
-                        imageVector = Icons.Rounded.Mic,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Test Listen (5s)")
-                }
-            }
-
-            ReadoutLine(
-                label = "Transcript",
-                value = uiState.lastTranscript.ifBlank { "No command captured yet" }
-            )
-            ReadoutLine(
-                label = "Action",
-                value = uiState.lastAction.ifBlank { "Waiting for command" }
-            )
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Recent Logs",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (visibleLogs.isNotEmpty()) {
-                    TextButton(onClick = { hiddenLogHead = uiState.logs.firstOrNull() }) {
-                        Text("Clear")
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-            ) {
-                if (visibleLogs.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "No events logged yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(visibleLogs) { logEntry ->
-                            Text(
-                                text = logEntry,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface
+                    presets.forEach { preset ->
+                        val selected = placeName.equals(preset, ignoreCase = true)
+                        FilterChip(
+                            selected = selected,
+                            onClick = { placeName = preset },
+                            label = { Text(preset, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accent.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.accent,
+                                labelColor = colors.inkSecondary
                             )
-                        }
+                        )
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = placeName,
+                    onValueChange = { placeName = it },
+                    label = { Text("Place name (e.g. Home, Work)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.border,
+                        focusedLabelColor = colors.accent,
+                        unfocusedLabelColor = colors.inkSecondary,
+                        focusedTextColor = colors.inkPrimary,
+                        unfocusedTextColor = colors.inkPrimary,
+                        cursorColor = colors.accent
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val trimmed = placeName.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onSave(trimmed)
+                    }
+                },
+                enabled = placeName.isNotBlank()
+            ) {
+                Text(
+                    text = "Save",
+                    color = if (placeName.isNotBlank()) colors.accent else colors.inkSecondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
-    }
-
-    if (isAmoled) {
-        OutlinedCard(
-            modifier = cardModifier,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            )
-        ) {
-            cardContent()
-        }
-    } else {
-        ElevatedCard(modifier = cardModifier) {
-            cardContent()
-        }
-    }
-}
-
-@Composable
-private fun ReadoutLine(
-    label: String,
-    value: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    )
 }

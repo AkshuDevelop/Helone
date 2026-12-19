@@ -209,12 +209,12 @@ private fun HowItWorksStep() {
                 FeatureRow(
                     icon = Icons.Rounded.Mic,
                     title = "Wake Word",
-                    description = "Use hands-free wake detection for calls, navigation, and media."
+                    description = "Say your wake phrase anytime to make calls, navigate, or control music completely hands-free."
                 )
                 FeatureRow(
                     icon = Icons.Rounded.MusicNote,
-                    title = "Music Mode",
-                    description = "Keep crisp A2DP stereo active and trigger voice via earbud tap."
+                    title = "Earbud Tap",
+                    description = "Keep stereo music playing in high quality, and tap your earbud whenever you want to speak a command."
                 )
                 FeatureRow(
                     icon = Icons.Rounded.Speed,

@@ -9,3 +9,7 @@ app/src/main/assets/models/
 app/libs/*.aar
 .venv-cal/
 calibration_data/
+
+releases/*.apk
+scripts/__pycache__/
+*.pyc

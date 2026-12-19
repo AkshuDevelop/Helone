@@ -667,6 +667,11 @@ fun DebugPipelineScreen(
             ) {
                 Text(if (benchRunning) "Running..." else "Run ASR Benchmark & Export CSV")
             }
+            Text(
+                text = "Scores Whisper and Parakeet on your saved clips and exports a CSV of accuracy and latency (different from Export Dataset, which exports raw audio).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (benchStatus.isNotEmpty()) {
                 Text(benchStatus, style = MaterialTheme.typography.bodySmall)
             }
@@ -677,6 +682,15 @@ fun DebugPipelineScreen(
                     fontWeight = FontWeight.Medium
                 )
             }
+
+            HorizontalDivider()
+
+            Text("KWS Model", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "KWS (Keyword Spotting) is a tiny ~3 MB always-on trigger listener so large Whisper/Parakeet models only run after wake. It is optional in VAD_ASR and Earbud Tap modes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             HorizontalDivider()
 

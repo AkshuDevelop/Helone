@@ -23,6 +23,14 @@ enum class AppThemeMode {
     LIGHT_WHITE
 }
 
+enum class AccentPalette {
+    BRASS,
+    ORANGE,
+    EMERALD,
+    COBALT,
+    MONO
+}
+
 /**
  * Persistent settings for Helone data collection, audio front-end, and two-stage wake pipeline.
  */
@@ -57,7 +65,8 @@ data class HeloneSettings(
     val customContactAliases: Map<String, String> = emptyMap(),
     val savedPlaces: Map<String, String> = emptyMap(),
     val customCommandAliases: Map<String, String> = emptyMap(),
-    val themeMode: AppThemeMode = AppThemeMode.SYSTEM
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val accentPalette: AccentPalette = AccentPalette.BRASS
 )
 
 /**
@@ -79,6 +88,7 @@ object HeloneSettingsStore {
     private const val KEY_ASR_BACKEND = "asr_backend"
     private const val KEY_WAKE_MODE = "wake_mode"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_ACCENT_PALETTE = "accent_palette"
     private const val KEY_GAIN_NORM = "gain_norm_before_kws"
     private const val KEY_ADAPTIVE_SPEED = "adaptive_speed_threshold_kmh"
     private const val KEY_ADAPTIVE_IDLE = "adaptive_parked_idle_minutes"
@@ -143,7 +153,10 @@ object HeloneSettingsStore {
             customCommandAliases = deserializeMap(prefs.getString(KEY_CUSTOM_COMMAND_ALIASES, "")),
             themeMode = runCatching {
                 AppThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name)
-            }.getOrDefault(AppThemeMode.SYSTEM)
+            }.getOrDefault(AppThemeMode.SYSTEM),
+            accentPalette = runCatching {
+                AccentPalette.valueOf(prefs.getString(KEY_ACCENT_PALETTE, AccentPalette.BRASS.name) ?: AccentPalette.BRASS.name)
+            }.getOrDefault(AccentPalette.BRASS)
         )
         initialized = true
     }
@@ -185,6 +198,7 @@ object HeloneSettingsStore {
             .putString(KEY_SAVED_PLACES, serializeMap(updated.savedPlaces))
             .putString(KEY_CUSTOM_COMMAND_ALIASES, serializeMap(updated.customCommandAliases))
             .putString(KEY_THEME_MODE, updated.themeMode.name)
+            .putString(KEY_ACCENT_PALETTE, updated.accentPalette.name)
             .apply()
     }
 

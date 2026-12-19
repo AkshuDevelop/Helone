@@ -1,22 +1,15 @@
-Helone UI Backup (Pre-HeloneUI Redesign)
-========================================
-
-This folder contains a full backup of the original Jetpack Compose UI and Android resources
-taken before the Nothing OS 3.0 HeloneUI rewrite.
+Helone UI Backup (Pre-Tarmac & Brass UI)
+=========================================
 
 Backed up contents:
 - ui_backup_old/ui/   (originally app/src/main/java/com/helone/ui/)
 - ui_backup_old/res/  (originally app/src/main/res/)
 
 How to restore:
-1. Remove or move aside the current UI files:
-   rm -rf app/src/main/java/com/helone/ui
-   rm -rf app/src/main/res
-2. Copy the backup back into place:
-   cp -r ui_backup_old/ui app/src/main/java/com/helone/
-   cp -r ui_backup_old/res app/src/main/
-3. Rebuild:
-   ./gradlew testDebugUnitTest assembleDebug
+1. rm -rf app/src/main/java/com/helone/ui app/src/main/res
+2. cp -r ui_backup_old/ui app/src/main/java/com/helone/
+3. cp -r ui_backup_old/res app/src/main/
+4. ./gradlew testDebugUnitTest assembleDebug
 
-Alternatively, revert to the git safety commit:
-   git log --grep="backup: pre-HeloneUI redesign" -n 1
+Or revert to git commit:
+  git log --grep="backup: pre-Tarmac-Brass UI" -n 1

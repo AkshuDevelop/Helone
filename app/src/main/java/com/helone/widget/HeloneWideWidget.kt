@@ -74,12 +74,29 @@ class HeloneWideWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val uiState = HeloneStateStore.uiState.value
+            val accentColor = HeloneWidgetUtils.accentColorInt(context)
+            val listenPendingIntent = HeloneWidgetUtils.createListenPendingIntent(context, 101)
+
             val views = RemoteViews(context.packageName, R.layout.widget_helone_wide).apply {
                 setTextViewText(R.id.widget_title, "Helone")
-                setTextViewText(R.id.widget_status, if (isRunning) "Active" else "Idle")
+                setTextViewText(
+                    R.id.widget_status,
+                    HeloneWidgetUtils.formatStatusText(uiState, isRunning)
+                )
                 setTextViewText(R.id.widget_action, if (isRunning) "Stop" else "Start")
+                setTextViewText(R.id.widget_listen, "Listen")
+                HeloneWidgetUtils.applyAccentTint(
+                    views = this,
+                    accentColor = accentColor,
+                    isRunning = isRunning,
+                    statusViewId = R.id.widget_status,
+                    actionViewId = R.id.widget_action,
+                    listenViewId = R.id.widget_listen
+                )
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
                 setOnClickPendingIntent(R.id.widget_action, pendingIntent)
+                setOnClickPendingIntent(R.id.widget_listen, listenPendingIntent)
             }
 
             appWidgetManager.updateAppWidget(appWidgetId, views)

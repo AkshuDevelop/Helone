@@ -74,11 +74,20 @@ class HeloneToggleWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            val uiState = HeloneStateStore.uiState.value
+            val accentColor = HeloneWidgetUtils.accentColorInt(context)
+
             val views = RemoteViews(context.packageName, R.layout.widget_helone_toggle).apply {
                 setTextViewText(R.id.widget_title, "Helone")
                 setTextViewText(
                     R.id.widget_status,
-                    if (isRunning) "ON • Active" else "OFF • Tap"
+                    HeloneWidgetUtils.formatStatusText(uiState, isRunning)
+                )
+                HeloneWidgetUtils.applyAccentTint(
+                    views = this,
+                    accentColor = accentColor,
+                    isRunning = isRunning,
+                    statusViewId = R.id.widget_status
                 )
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             }
