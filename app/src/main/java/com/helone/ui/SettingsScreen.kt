@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.Button
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
+import com.helone.actions.SystemControlAction
 import com.helone.pipeline.TriggerHistoryStore
 import com.helone.speech.AsrBenchmarkRunner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -464,12 +466,12 @@ fun SettingsScreen(
                 entries = settings.savedPlaces,
                 onSave = { k, v ->
                     HeloneSettingsStore.update(context) {
-                        it.copy(savedPlaces = it.savedPlaces + (k to v))
+                        it.copy(savedPlaces = HeloneSettingsStore.putSavedPlace(it.savedPlaces, k, v))
                     }
                 },
                 onRemove = { k ->
                     HeloneSettingsStore.update(context) {
-                        it.copy(savedPlaces = it.savedPlaces - k)
+                        it.copy(savedPlaces = HeloneSettingsStore.removeSavedPlace(it.savedPlaces, k))
                     }
                 },
                 onDismiss = { activeSheet = null }
@@ -1006,6 +1008,7 @@ private fun SavedPlacesDialog(
 ) {
     val colors = LocalHeloneColors.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var label by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
 
@@ -1043,7 +1046,9 @@ private fun SavedPlacesDialog(
                 enabled = label.isNotBlank() && destination.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (entries.containsKey(label.trim())) "Update Place" else "Add Place")
+                Text(
+                    if (HeloneSettingsStore.findSavedPlace(entries, label) != null) "Update Place" else "Add Place"
+                )
             }
 
             if (entries.isEmpty()) {
@@ -1084,16 +1089,9 @@ private fun SavedPlacesDialog(
                         }
                         TextButton(
                             onClick = {
-                                val uri = if (v.startsWith("http://", ignoreCase = true) ||
-                                    v.startsWith("https://", ignoreCase = true)
-                                ) {
-                                    android.net.Uri.parse(v)
-                                } else {
-                                    android.net.Uri.parse("geo:0,0?q=${android.net.Uri.encode(v)}")
+                                scope.launch(Dispatchers.IO) {
+                                    SystemControlAction(context).navigateTo(k)
                                 }
-                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                runCatching { context.startActivity(intent) }
                             }
                         ) {
                             Text("Open in Maps")

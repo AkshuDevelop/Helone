@@ -202,13 +202,39 @@ object HeloneSettingsStore {
             .apply()
     }
 
-    fun serializeMap(map: Map<String, String>): String =
-        map.entries
-            .filter { it.key.isNotBlank() && it.value.isNotBlank() }
-            .joinToString("\n") { "${it.key.trim()}=${it.value.trim()}" }
+    fun serializeMap(map: Map<String, String>): String {
+        val json = org.json.JSONObject()
+        map.entries.forEach { (rawKey, rawValue) ->
+            val k = rawKey.trim()
+            val v = rawValue.trim()
+            if (k.isNotEmpty() && v.isNotEmpty()) {
+                json.put(k, v)
+            }
+        }
+        return if (json.length() == 0) "" else json.toString()
+    }
 
     fun deserializeMap(raw: String?): Map<String, String> {
         if (raw.isNullOrBlank()) return emptyMap()
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("{")) {
+            val parsed = runCatching {
+                val json = org.json.JSONObject(trimmed)
+                val result = linkedMapOf<String, String>()
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val k = key.trim()
+                    val v = json.optString(key, "").trim()
+                    if (k.isNotEmpty() && v.isNotEmpty()) {
+                        result[k] = v
+                    }
+                }
+                result
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        // Backward-compatible fallback for legacy "key=value\n..." entries
         val result = linkedMapOf<String, String>()
         raw.lineSequence().forEach { line ->
             val idx = line.indexOf('=')
@@ -221,5 +247,35 @@ object HeloneSettingsStore {
             }
         }
         return result
+    }
+
+    fun putSavedPlace(map: Map<String, String>, key: String, value: String): Map<String, String> {
+        val k = key.trim()
+        val v = value.trim()
+        if (k.isEmpty() || v.isEmpty()) return map
+        val next = linkedMapOf<String, String>()
+        map.forEach { (existingKey, existingValue) ->
+            if (!existingKey.trim().equals(k, ignoreCase = true)) {
+                next[existingKey] = existingValue
+            }
+        }
+        next[k] = v
+        return next
+    }
+
+    fun removeSavedPlace(map: Map<String, String>, key: String): Map<String, String> {
+        val k = key.trim()
+        if (k.isEmpty()) return map
+        return map.filterKeys { !it.trim().equals(k, ignoreCase = true) }
+    }
+
+    fun findSavedPlace(map: Map<String, String>, key: String): String? {
+        val k = key.trim()
+        if (k.isEmpty()) return null
+        return map.entries
+            .firstOrNull { it.key.trim().equals(k, ignoreCase = true) }
+            ?.value
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
     }
 }

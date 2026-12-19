@@ -96,7 +96,7 @@ class CommandParser(
             return VoiceIntent.OpenGemini
         }
 
-        val navDestination = NAVIGATE_REGEX.matchEntire(mediaClean)?.groupValues?.getOrNull(2)?.trim()
+        val navDestination = NAVIGATE_REGEX.matchEntire(mediaClean)?.groupValues?.getOrNull(1)?.trim()
         if (!navDestination.isNullOrEmpty()) {
             return VoiceIntent.NavigateTo(navDestination)
         }
@@ -241,7 +241,7 @@ class CommandParser(
         private val CALL_COMMAND_REGEX = Regex("^(call|phone|dial|ring)\\s+(.+)$")
         private val PLAY_COMMAND_REGEX = Regex("^(?:play|listen)\\s+(.+)$")
         private val NAVIGATE_REGEX = Regex(
-            "^(navigate\\s+to|directions\\s+to|take\\s+me\\s+to|route\\s+to|map\\s+to|drive\\s+to)\\s+(.+)$"
+            "^(?:navigate(?:\\s+to)?|directions(?:\\s+to)?|take\\s+me(?:\\s+to)?|route(?:\\s+to)?|map(?:\\s+to)?|drive(?:\\s+to)?|go(?:\\s+to)?|head(?:\\s+to)?)\\s+(.+)$"
         )
         private val ALARM_REGEX = Regex(
             "^(set\\s+(?:an?\\s+)?alarm\\s+(?:for\\s+|at\\s+)?|wake\\s+me\\s+up\\s+at\\s+|alarm\\s+(?:for\\s+|at\\s+)?)(\\d{1,2})(?:\\s+(\\d{2}))?(?:\\s*(am|pm))?$"

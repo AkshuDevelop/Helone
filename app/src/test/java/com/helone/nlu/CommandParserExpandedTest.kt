@@ -79,6 +79,14 @@ class CommandParserExpandedTest {
     @Test
     fun parsesNavigateToVariants() {
         assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("navigate to home"))
+        assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("Take me home"))
+        assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("take me to home"))
+        assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("go home"))
+        assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("navigate home"))
+        assertEquals(VoiceIntent.NavigateTo("college"), parser.parse("take me to college"))
+        assertEquals(VoiceIntent.NavigateTo("work"), parser.parse("drive to work"))
+        assertEquals(VoiceIntent.NavigateTo("work"), parser.parse("go to work"))
+        assertEquals(VoiceIntent.NavigateTo("home"), parser.parse("head home"))
         assertEquals(VoiceIntent.NavigateTo("mg road"), parser.parse("directions to MG Road"))
         assertEquals(VoiceIntent.NavigateTo("nearest petrol pump"), parser.parse("take me to nearest petrol pump please"))
         assertEquals(VoiceIntent.NavigateTo("office"), parser.parse("route to office"))

@@ -127,7 +127,10 @@ class FuzzyAliasMatcher(
         val lowerLabel = app.label.lowercase(Locale.ROOT)
         val pkg = app.packageName.lowercase(Locale.ROOT)
         val coreAliases = when {
-            pkg.startsWith(GOOGLE_MAPS_PACKAGE) || lowerLabel.contains("google maps") -> MAPS_ALIASES
+            pkg == GOOGLE_MAPS_PACKAGE ||
+                pkg == GOOGLE_MAPS_MORPHE_PACKAGE ||
+                pkg.startsWith("$GOOGLE_MAPS_PACKAGE.") ||
+                lowerLabel.contains("google maps") -> MAPS_ALIASES
             lowerLabel.contains("bitchord") || pkg == "com.music.bitchord" -> BITCHORD_ALIASES
             lowerLabel.contains("mochy") || lowerLabel.contains("mochi") || pkg == "com.mochy.mochymusic" -> MOCHY_ALIASES
             else -> PACKAGE_ALIASES[pkg].orEmpty()
@@ -225,6 +228,7 @@ class FuzzyAliasMatcher(
         const val DEFAULT_MIN_CONFIDENCE = 0.72
         private const val PHONETIC_WEIGHT = 0.95
         private const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
+        private const val GOOGLE_MAPS_MORPHE_PACKAGE = "com.google.android.apps.maps.morphe"
 
         private val NON_ALNUM_SPACE_REGEX = Regex("[^a-z0-9\\s]")
         private val NON_ALNUM_REGEX = Regex("[^a-z0-9]")

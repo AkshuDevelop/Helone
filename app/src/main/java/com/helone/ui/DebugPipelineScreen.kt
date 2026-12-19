@@ -154,11 +154,20 @@ fun DebugPipelineScreen(
     var shortcutPhraseInput by remember { mutableStateOf("") }
     var shortcutCommandInput by remember { mutableStateOf("") }
     var homeAddressInput by remember(settings.savedPlaces) {
-        mutableStateOf(settings.savedPlaces["home"].orEmpty())
+        mutableStateOf(
+            HeloneSettingsStore.findSavedPlace(settings.savedPlaces, "home")
+                ?.takeUnless { it.equals("home", ignoreCase = true) }
+                .orEmpty()
+        )
     }
     var collegeAddressInput by remember(settings.savedPlaces) {
-        mutableStateOf(settings.savedPlaces["college"].orEmpty())
+        mutableStateOf(
+            HeloneSettingsStore.findSavedPlace(settings.savedPlaces, "college")
+                ?.takeUnless { it.equals("college", ignoreCase = true) }
+                .orEmpty()
+        )
     }
+    var placeChipHint by remember { mutableStateOf<String?>(null) }
 
     val contactPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickContact()
@@ -535,29 +544,46 @@ fun DebugPipelineScreen(
 
             Text("Saved Places (Google Maps)", style = MaterialTheme.typography.titleSmall)
             Text(
-                text = "Google Maps does not share saved addresses with other apps. Add optional addresses below, or toggle quick labels.",
+                text = "Google Maps does not share saved addresses with other apps. Add an address or Maps link below, or share a place from Google Maps to Helone.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Home", "Work", "College", "Gym").forEach { label ->
                     val key = label.lowercase()
-                    val isSelected = settings.savedPlaces.containsKey(key)
+                    val existingValue = HeloneSettingsStore.findSavedPlace(settings.savedPlaces, key)
+                    val hasRealPlace = existingValue != null && !existingValue.equals(label, ignoreCase = true)
                     FilterChip(
-                        selected = isSelected,
+                        selected = hasRealPlace,
                         onClick = {
-                            HeloneSettingsStore.update(context) {
-                                val next = if (isSelected) {
-                                    it.savedPlaces - key
-                                } else {
-                                    it.savedPlaces + (key to label)
+                            if (hasRealPlace) {
+                                HeloneSettingsStore.update(context) {
+                                    it.copy(
+                                        savedPlaces = HeloneSettingsStore.removeSavedPlace(
+                                            it.savedPlaces,
+                                            key
+                                        )
+                                    )
                                 }
-                                it.copy(savedPlaces = next)
+                                placeChipHint = "$label removed."
+                            } else {
+                                placeChipHint = if (existingValue != null) {
+                                    "\"$label\" has no address yet. Enter an address/URL below or share from Google Maps."
+                                } else {
+                                    "To save $label, share a location from Google Maps or add its address/URL in Settings → Saved Places."
+                                }
                             }
                         },
                         label = { Text(label) }
                     )
                 }
+            }
+            placeChipHint?.let { hint ->
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
             OutlinedTextField(
                 value = homeAddressInput,
@@ -576,13 +602,22 @@ fun DebugPipelineScreen(
             FilledTonalButton(
                 onClick = {
                     HeloneSettingsStore.update(context) {
-                        val updated = it.savedPlaces.toMutableMap()
+                        var updated = it.savedPlaces
                         val home = homeAddressInput.trim()
                         val college = collegeAddressInput.trim()
-                        if (home.isNotEmpty()) updated["home"] = home else updated.remove("home")
-                        if (college.isNotEmpty()) updated["college"] = college else updated.remove("college")
+                        updated = if (home.isNotEmpty()) {
+                            HeloneSettingsStore.putSavedPlace(updated, "home", home)
+                        } else {
+                            HeloneSettingsStore.removeSavedPlace(updated, "home")
+                        }
+                        updated = if (college.isNotEmpty()) {
+                            HeloneSettingsStore.putSavedPlace(updated, "college", college)
+                        } else {
+                            HeloneSettingsStore.removeSavedPlace(updated, "college")
+                        }
                         it.copy(savedPlaces = updated)
                     }
+                    placeChipHint = null
                 }
             ) {
                 Text("Save Addresses")

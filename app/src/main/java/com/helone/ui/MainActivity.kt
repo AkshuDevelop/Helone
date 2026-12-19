@@ -112,7 +112,13 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { pendingSharedPlace = null },
                         onSave = { placeName ->
                             HeloneSettingsStore.update(this@MainActivity) {
-                                it.copy(savedPlaces = it.savedPlaces + (placeName to sharedPlace))
+                                it.copy(
+                                    savedPlaces = HeloneSettingsStore.putSavedPlace(
+                                        it.savedPlaces,
+                                        placeName,
+                                        sharedPlace
+                                    )
+                                )
                             }
                             pendingSharedPlace = null
                         }
@@ -130,11 +136,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/plain") != true) return
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
         if (!sharedText.isNullOrBlank()) {
-            pendingSharedPlace = sharedText
+            pendingSharedPlace = extractSharedPlace(sharedText)
         }
+    }
+
+    private fun extractSharedPlace(raw: String): String {
+        val trimmed = raw.trim()
+        val urlMatch = SHARED_URL_REGEX.find(trimmed)
+        if (urlMatch != null) {
+            val cleaned = urlMatch.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\'')
+            if (cleaned.isNotEmpty()) return cleaned
+        }
+        return trimmed
     }
 
     private fun handleVoiceCommandIntent(intent: Intent?, fromOnCreate: Boolean): Boolean {
@@ -168,6 +184,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val SERVICE_CLASS_NAME = "com.helone.service.VoiceAgentForegroundService"
+        private val SHARED_URL_REGEX = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -218,12 +235,32 @@ private fun HeloneScreen(
                         matched = !entry.contains("miss", ignoreCase = true) && !entry.contains("error", ignoreCase = true)
                     )
                 }
+                var vuLevel by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                androidx.compose.runtime.LaunchedEffect(uiState.isServiceRunning, uiState.agentState) {
+                    if (!uiState.isServiceRunning || uiState.agentState == AgentState.IDLE || uiState.agentState == AgentState.COOLDOWN) {
+                        vuLevel = 0f
+                        return@LaunchedEffect
+                    }
+                    var tick = 0f
+                    while (true) {
+                        val wave = (kotlin.math.sin(tick.toDouble()).toFloat() + 1f) * 0.5f
+                        val harmonic = (kotlin.math.sin((tick * 2.3f).toDouble()).toFloat() + 1f) * 0.5f
+                        vuLevel = when (uiState.agentState) {
+                            AgentState.CAPTURING_CMD, AgentState.SPEAKING_TTS -> 0.40f + 0.55f * (0.6f * wave + 0.4f * harmonic)
+                            AgentState.PROCESSING -> 0.28f + 0.34f * wave
+                            else -> 0.18f + 0.30f * (0.5f * wave + 0.5f * harmonic)
+                        }
+                        tick += 0.45f
+                        kotlinx.coroutines.delay(65L)
+                    }
+                }
                 RideScreen(
                     isRideActive = uiState.isServiceRunning,
                     onToggleRide = { onToggleService(!uiState.isServiceRunning) },
                     modifier = Modifier.padding(innerPadding),
                     speedKmh = 0,
                     speedCapKmh = settings.adaptiveSpeedThresholdKmh.toInt(),
+                    audioLevel = vuLevel,
                     statusLabel = statusLabel,
                     audioRouteLabel = routeBadge,
                     isAudioRouteConnected = uiState.btHeadsetConnected,

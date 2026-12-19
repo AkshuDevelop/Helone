@@ -136,64 +136,88 @@ fun AcousticHorizonVu(
     active: Boolean = true,
     bands: List<Float>? = null,
     barCount: Int = 24,
-    accentColor: Color = LocalHeloneColors.current.accent
+    accentColor: Color = LocalHeloneColors.current.accent,
+    isWindClipped: Boolean = false
 ) {
     val colors = LocalHeloneColors.current
     val clampedLevel = level.coerceIn(0f, 1f)
-    val animatedLevel by animateFloatAsState(
-        targetValue = if (active) clampedLevel else 0f,
-        animationSpec = tween(durationMillis = 90),
-        label = "vuLevel"
-    )
+    val count = barCount.coerceAtLeast(1)
+
+    val phaseTimeState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(active, isWindClipped) {
+        if (!active && !isWindClipped) return@LaunchedEffect
+        var t = 0f
+        while (true) {
+            phaseTimeState.floatValue = t
+            t += 0.06f
+            kotlinx.coroutines.delay(60L)
+        }
+    }
+    val phaseTime = phaseTimeState.floatValue
 
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
             .clip(shape)
             .background(colors.well, shape)
             .border(1.dp, colors.border, shape)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-            val count = barCount.coerceAtLeast(1)
-            val gap = 3.dp.toPx()
-            val totalGap = gap * (count - 1)
-            val barWidth = ((size.width - totalGap) / count).coerceAtLeast(1.5.dp.toPx())
-            val maxHeight = size.height
-            val center = (count - 1) / 2f
-
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
             for (i in 0 until count) {
-                val barLevel = if (bands != null && bands.isNotEmpty()) {
-                    val idx = ((i.toFloat() / count) * bands.size).toInt().coerceIn(0, bands.lastIndex)
-                    if (active) bands[idx].coerceIn(0f, 1f) else 0f
-                } else {
-                    val distFromCenter = kotlin.math.abs(i - center) / center.coerceAtLeast(1f)
-                    val envelope = 1f - (distFromCenter * 0.55f)
-                    (animatedLevel * envelope * 1.15f).coerceIn(0f, 1f)
+                val targetHeight = when {
+                    isWindClipped -> {
+                        val spike = (kotlin.math.sin((phaseTime * 14f + i * 1.1f).toDouble()).toFloat() + 1f) * 0.5f
+                        (0.55f + spike * 0.45f).coerceIn(0.55f, 1f)
+                    }
+                    !active -> 0.15f
+                    bands != null && bands.isNotEmpty() -> {
+                        val idx = ((i.toFloat() / count) * bands.size).toInt().coerceIn(0, bands.lastIndex)
+                        bands[idx].coerceIn(0.15f, 1f)
+                    }
+                    clampedLevel < 0.05f -> {
+                        val breathe = (kotlin.math.sin((phaseTime * 2.2f + i * 0.45f).toDouble()).toFloat() + 1f) * 0.5f
+                        0.16f + breathe * 0.08f
+                    }
+                    else -> {
+                        val dist = kotlin.math.abs(i - 11.5f) / 11.5f
+                        val envelope = 1f - dist * 0.35f
+                        val standing = (
+                            kotlin.math.abs(kotlin.math.sin((phaseTime * 5.2f + dist * 3.1f).toDouble())).toFloat() * 0.6f +
+                            kotlin.math.abs(kotlin.math.sin((phaseTime * 3.7f - i * 1.7f).toDouble())).toFloat() * 0.4f
+                        )
+                        (0.22f + clampedLevel * envelope * (0.45f + standing * 0.55f) * 0.78f).coerceIn(0.22f, 1f)
+                    }
                 }
 
-                val litThreshold = (i + 1).toFloat() / count
-                val isLit = if (bands != null) barLevel > 0.08f else animatedLevel >= litThreshold * 0.85f
-                val barHeight = (maxHeight * (0.18f + 0.82f * barLevel)).coerceAtMost(maxHeight)
-                val x = i * (barWidth + gap)
-                val y = (maxHeight - barHeight) / 2f
+                val barFraction by animateFloatAsState(
+                    targetValue = targetHeight,
+                    animationSpec = tween(durationMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    label = "vuBar$i"
+                )
 
                 val barColor = when {
-                    !active -> colors.inkTertiary.copy(alpha = 0.22f)
-                    isLit && i >= count - 3 -> colors.statusDanger
-                    isLit && i >= count - 6 -> colors.statusWarn
-                    isLit -> accentColor
-                    else -> colors.inkTertiary.copy(alpha = 0.24f)
+                    isWindClipped -> colors.statusWarn
+                    !active -> colors.inkTertiary.copy(alpha = 0.35f)
+                    clampedLevel >= 0.05f -> accentColor.copy(alpha = (0.45f + barFraction * 0.55f).coerceIn(0.45f, 1f))
+                    barFraction > 0.20f -> accentColor.copy(alpha = 0.55f)
+                    else -> colors.inkTertiary.copy(alpha = 0.35f)
                 }
 
-                drawRoundRect(
-                    color = barColor,
-                    topLeft = Offset(x, y),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(barFraction)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(barColor, RoundedCornerShape(2.dp))
                 )
             }
         }

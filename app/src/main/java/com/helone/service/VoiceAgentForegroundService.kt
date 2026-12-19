@@ -35,6 +35,7 @@ import com.helone.core.HeloneServiceActions
 import com.helone.core.HeloneStateStore
 import com.helone.core.RideMode
 import com.helone.core.VoiceIntent
+import com.helone.data.HeloneSettingsStore
 import com.helone.nlu.CommandParser
 import com.helone.nlu.FuzzyAliasMatcher
 import com.helone.nlu.PackageManagerAppProvider
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -103,6 +105,7 @@ class VoiceAgentForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        HeloneSettingsStore.init(this)
         notificationManager = getSystemService(NotificationManager::class.java)
         audioManager = getSystemService(AudioManager::class.java)
 
@@ -395,7 +398,10 @@ class VoiceAgentForegroundService : Service() {
                         HeloneStateStore.update { it.copy(lastAction = unknownResult.message) }
                         unknownResult.spokenFeedback?.let { speakHalfDuplex(it) }
                     } else {
-                        val parsed = commandParser.parse(sttResult.text)
+                        val parsed = commandParser.parse(
+                            sttResult.text,
+                            HeloneSettingsStore.settings.value.customCommandAliases
+                        )
                         val callIntent = when (parsed) {
                             VoiceIntent.AnswerCall,
                             VoiceIntent.DeclineCall,
@@ -468,7 +474,10 @@ class VoiceAgentForegroundService : Service() {
             return
         }
 
-        val intent = commandParser.parse(sttResult.text)
+        val intent = commandParser.parse(
+            sttResult.text,
+            HeloneSettingsStore.settings.value.customCommandAliases
+        )
         if (intent is VoiceIntent.StayListening) {
             manualLockUntilMs = System.currentTimeMillis() + 600_000L
             lastSpeechOrMotionMs = System.currentTimeMillis()
@@ -497,7 +506,13 @@ class VoiceAgentForegroundService : Service() {
                 return
             }
         }
-        val result = actionRunner.execute(intent)
+        val result = if (intent is VoiceIntent.NavigateTo) {
+            withContext(Dispatchers.IO) {
+                actionRunner.execute(intent)
+            }
+        } else {
+            actionRunner.execute(intent)
+        }
         HeloneStateStore.update { it.copy(lastAction = result.message) }
         HeloneStateStore.appendLog("Cmd '${sttResult.text}' -> ${result.message}")
         result.spokenFeedback?.let { speakHalfDuplex(it) }
