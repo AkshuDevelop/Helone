@@ -1,6 +1,7 @@
 package com.helone.data
 
 import android.content.Context
+import com.helone.speech.ModelRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +49,7 @@ data class HeloneSettings(
     val stage2AcceptThreshold: Float = 0.65f,
     val wakeMode: WakeMode = WakeMode.VAD_ASR,
     val asrBackend: AsrBackendType = AsrBackendType.PARAKEET,
+    val activeAsrModelId: String = ModelRegistry.DEFAULT_MODEL_ID,
     val voiceAlwaysSco: Boolean = false,
     val adaptiveSpeedThresholdKmh: Float = 35f,
     val adaptiveParkedIdleMinutes: Int = 3,
@@ -86,6 +88,7 @@ object HeloneSettingsStore {
     private const val KEY_STAGE2_THRESH = "stage2_accept_threshold"
     private const val KEY_VOICE_ALWAYS_SCO = "voice_always_sco"
     private const val KEY_ASR_BACKEND = "asr_backend"
+    private const val KEY_ACTIVE_ASR_MODEL_ID = "active_asr_model_id"
     private const val KEY_WAKE_MODE = "wake_mode"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_ACCENT_PALETTE = "accent_palette"
@@ -135,6 +138,8 @@ object HeloneSettingsStore {
             asrBackend = runCatching {
                 AsrBackendType.valueOf(prefs.getString(KEY_ASR_BACKEND, AsrBackendType.PARAKEET.name) ?: AsrBackendType.PARAKEET.name)
             }.getOrDefault(AsrBackendType.PARAKEET),
+            activeAsrModelId = prefs.getString(KEY_ACTIVE_ASR_MODEL_ID, ModelRegistry.DEFAULT_MODEL_ID)
+                ?: ModelRegistry.DEFAULT_MODEL_ID,
             adaptiveSpeedThresholdKmh = prefs.getFloat(KEY_ADAPTIVE_SPEED, 35f).coerceIn(15f, 80f),
             adaptiveParkedIdleMinutes = prefs.getInt(KEY_ADAPTIVE_IDLE, 3).coerceIn(1, 15),
             ttsSpeechRate = prefs.getFloat(KEY_TTS_SPEECH_RATE, 1.0f).coerceIn(0.8f, 1.4f),
@@ -181,6 +186,7 @@ object HeloneSettingsStore {
             .putBoolean(KEY_GAIN_NORM, updated.gainNormBeforeKws)
             .putString(KEY_WAKE_MODE, updated.wakeMode.name)
             .putString(KEY_ASR_BACKEND, updated.asrBackend.name)
+            .putString(KEY_ACTIVE_ASR_MODEL_ID, updated.activeAsrModelId)
             .putFloat(KEY_ADAPTIVE_SPEED, updated.adaptiveSpeedThresholdKmh)
             .putInt(KEY_ADAPTIVE_IDLE, updated.adaptiveParkedIdleMinutes)
             .putFloat(KEY_TTS_SPEECH_RATE, updated.ttsSpeechRate)

@@ -31,8 +31,8 @@ class AgentNotificationListener : NotificationListenerService() {
         val notification = sbn.notification ?: return
         if (!isIncomingCallNotification(notification)) return
 
-        if (!canForwardCallEvent()) {
-            Log.d(TAG, "Ignoring incoming call notification: service not running and overlay/mic permissions missing")
+        if (!HeloneStateStore.uiState.value.isServiceRunning) {
+            Log.d(TAG, "Ignoring incoming call notification: Ride Mode is stopped")
             return
         }
 
@@ -117,15 +117,7 @@ class AgentNotificationListener : NotificationListenerService() {
     }
 
     private fun canForwardCallEvent(): Boolean {
-        if (HeloneStateStore.uiState.value.isServiceRunning) {
-            return true
-        }
-        val hasOverlay = Settings.canDrawOverlays(this)
-        val hasMic = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        return hasOverlay && hasMic
+        return HeloneStateStore.uiState.value.isServiceRunning
     }
 
     private companion object {

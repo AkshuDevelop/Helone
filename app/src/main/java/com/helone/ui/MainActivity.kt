@@ -39,6 +39,7 @@ import com.helone.core.HeloneServiceActions
 import com.helone.core.HeloneStateStore
 import com.helone.core.RideMode
 import com.helone.data.HeloneSettingsStore
+import com.helone.speech.ModelRegistry
 import com.helone.ui.components.HeloneBottomNavBar
 import com.helone.ui.components.HeloneTab
 import com.helone.ui.theme.HeloneTheme
@@ -254,6 +255,24 @@ private fun HeloneScreen(
                         kotlinx.coroutines.delay(65L)
                     }
                 }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val installedModelIds = remember(settings.activeAsrModelId) {
+                    ModelRegistry.getInstalledModelIds(context)
+                }
+                val resolvedModelId = remember(settings.activeAsrModelId, installedModelIds) {
+                    when {
+                        settings.activeAsrModelId in installedModelIds -> settings.activeAsrModelId
+                        else -> ModelRegistry.pickFallbackModelId(installedModelIds.toList(), excludedId = "")
+                    }
+                }
+                val activeSpec = resolvedModelId?.let { ModelRegistry.getSpec(it) }
+                val asrEngineLabel = activeSpec?.shortName ?: "No Model"
+                val asrEngineDetail = if (activeSpec == null) {
+                    "Tap Settings to download"
+                } else {
+                    "${settings.wakeMode.name} · ${settings.commandCaptureTimeoutSec}s"
+                }
+
                 RideScreen(
                     isRideActive = uiState.isServiceRunning,
                     onToggleRide = { onToggleService(!uiState.isServiceRunning) },
@@ -265,8 +284,8 @@ private fun HeloneScreen(
                     audioRouteLabel = routeBadge,
                     isAudioRouteConnected = uiState.btHeadsetConnected,
                     audioRouteDetail = if (uiState.scoActive) "BT SCO 16kHz" else "Hi-Fi A2DP",
-                    asrEngineLabel = settings.asrBackend.name.lowercase().replaceFirstChar { it.uppercase() },
-                    asrEngineDetail = "${settings.wakeMode.name} · ${settings.commandCaptureTimeoutSec}s",
+                    asrEngineLabel = asrEngineLabel,
+                    asrEngineDetail = asrEngineDetail,
                     triggerMode = triggerMode,
                     onSelectTriggerMode = { mode ->
                         onSelectRideMode(

@@ -198,9 +198,13 @@ class VoiceAgentForegroundService : Service() {
             }
 
             HeloneServiceActions.ACTION_INCOMING_CALL -> {
-                isStopping.set(false)
-                ensureForeground()
-                HeloneStateStore.update { it.copy(isServiceRunning = true) }
+                if (!HeloneStateStore.uiState.value.isServiceRunning || isStopping.get()) {
+                    Log.d(TAG, "Ignoring ACTION_INCOMING_CALL because Ride Mode is stopped")
+                    if (!HeloneStateStore.uiState.value.isServiceRunning) {
+                        stopSelf()
+                    }
+                    return START_NOT_STICKY
+                }
                 val callerName = intent.getStringExtra(HeloneServiceActions.EXTRA_CALLER_NAME)
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }

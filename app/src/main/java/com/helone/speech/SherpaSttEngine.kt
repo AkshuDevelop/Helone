@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.helone.core.AudioPreprocessor
 import com.helone.core.SpeechRecognizerEngine
 import com.helone.core.SttResult
+import com.helone.data.HeloneSettingsStore
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -34,6 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
@@ -77,11 +79,31 @@ class SherpaSttEngine(
 
         withContext(Dispatchers.IO) {
             try {
+                // First try loading the active downloaded model from filesDir/asr_models/<id>/.
+                val activeModelId = runCatching {
+                    HeloneSettingsStore.init(context)
+                    HeloneSettingsStore.settings.value.activeAsrModelId
+                }.getOrDefault("")
+                if (activeModelId.isNotBlank()) {
+                    val modelDir = ModelRegistry.getModelDir(context, activeModelId)
+                    if (modelDir.exists() && modelDir.isDirectory) {
+                        val fsResult = tryInitializeFromDir(modelDir)
+                        if (fsResult.isSuccess) {
+                            return@withContext fsResult
+                        }
+                        Log.w(
+                            TAG,
+                            "Skipping filesystem model '$activeModelId' at ${modelDir.absolutePath}: " +
+                                "${fsResult.exceptionOrNull()?.message}; falling back to bundled assets"
+                        )
+                    }
+                }
+
                 val assetFiles = context.assets.list(ASSET_DIR)?.toList().orEmpty()
                 if (assetFiles.isEmpty()) {
-                    return@withContext Result.failure(
-                        IllegalStateException("No STT model assets found in assets/$ASSET_DIR")
-                    )
+                    val msg = "No STT model assets found in assets/$ASSET_DIR"
+                    Log.w(TAG, msg)
+                    return@withContext Result.failure(IllegalStateException(msg))
                 }
 
                 val encoderFile = findModelFile(assetFiles, "encoder")
@@ -97,11 +119,9 @@ class SherpaSttEngine(
                     if (tokensFile == null) add("*tokens.txt")
                 }
                 if (missing.isNotEmpty()) {
-                    return@withContext Result.failure(
-                        IllegalStateException(
-                            "Missing STT model files in assets/$ASSET_DIR: ${missing.joinToString(", ")}"
-                        )
-                    )
+                    val msg = "Missing STT model files in assets/$ASSET_DIR: ${missing.joinToString(", ")}"
+                    Log.w(TAG, msg)
+                    return@withContext Result.failure(IllegalStateException(msg))
                 }
 
                 if (joinerFile == null) {
@@ -154,6 +174,106 @@ class SherpaSttEngine(
                     )
                 )
             }
+        }
+    }
+
+    /**
+     * Loads a Sherpa-ONNX model from a filesystem directory (`filesDir/asr_models/<id>/`).
+     * Syncs `hotwords.txt` automatically for transducer models before constructing the recognizer.
+     * Guards against missing/empty files without crashing native `sherpa-onnx`.
+     */
+    private fun tryInitializeFromDir(modelDir: File): Result<Unit> {
+        if (!modelDir.exists() || !modelDir.isDirectory) {
+            val msg = "Model directory does not exist: ${modelDir.absolutePath}"
+            Log.w(TAG, msg)
+            return Result.failure(IllegalStateException(msg))
+        }
+
+        val files = modelDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L }
+            ?.map { it.name }
+            .orEmpty()
+        if (files.isEmpty()) {
+            val msg = "No non-empty model files found in ${modelDir.absolutePath}"
+            Log.w(TAG, msg)
+            return Result.failure(IllegalStateException(msg))
+        }
+
+        val encoderFile = findModelFile(files, "encoder")
+        val decoderFile = findModelFile(files, "decoder")
+        val joinerFile = findModelFile(files, "joiner")
+        val tokensFile = files.firstOrNull { it.endsWith("tokens.txt") }
+        val bpeVocabFile = files.firstOrNull { it == "bpe.vocab" }
+
+        val missing = buildList {
+            if (encoderFile == null) add("*encoder*.onnx")
+            if (decoderFile == null) add("*decoder*.onnx")
+            if (tokensFile == null) add("*tokens.txt")
+        }
+        if (missing.isNotEmpty()) {
+            val msg = "Missing STT model files in ${modelDir.absolutePath}: ${missing.joinToString(", ")}"
+            Log.w(TAG, msg)
+            return Result.failure(IllegalStateException(msg))
+        }
+
+        return try {
+            if (joinerFile == null) {
+                val config = buildWhisperConfig(
+                    encoder = File(modelDir, encoderFile!!).absolutePath,
+                    decoder = File(modelDir, decoderFile!!).absolutePath,
+                    tokens = File(modelDir, tokensFile!!).absolutePath
+                )
+                val created = OfflineRecognizer(assetManager = null, config = config)
+                synchronized(nativeLock) {
+                    offlineRecognizer?.release()
+                    onlineRecognizer?.release()
+                    onlineRecognizer = null
+                    offlineRecognizer = created
+                    isReleased = false
+                    isInitialized = true
+                }
+                Log.i(TAG, "SherpaSttEngine initialized from dir with OfflineRecognizer ($encoderFile)")
+            } else {
+                val syncedHotwordsFile = runCatching {
+                    HotwordManager.syncHotwordsFile(
+                        context = context,
+                        modelDir = modelDir,
+                        boost = HotwordManager.DEFAULT_BOOST
+                    )
+                }.onFailure { t ->
+                    Log.w(TAG, "Failed to sync hotwords.txt in ${modelDir.absolutePath}: ${t.message}")
+                }.getOrNull()
+
+                val hotwordsPath = syncedHotwordsFile
+                    ?.takeIf { it.isFile && it.length() > 0L }
+                    ?.absolutePath
+                    ?: files.firstOrNull { it == HotwordManager.HOTWORDS_FILE_NAME }
+                        ?.let { File(modelDir, it).absolutePath }
+
+                val config = buildZipformerConfig(
+                    encoder = File(modelDir, encoderFile!!).absolutePath,
+                    decoder = File(modelDir, decoderFile!!).absolutePath,
+                    joiner = File(modelDir, joinerFile).absolutePath,
+                    tokens = File(modelDir, tokensFile!!).absolutePath,
+                    hotwordsFile = hotwordsPath,
+                    bpeVocabFile = bpeVocabFile?.let { File(modelDir, it).absolutePath },
+                    hotwordsScore = HotwordManager.DEFAULT_BOOST
+                )
+                val created = OnlineRecognizer(assetManager = null, config = config)
+                synchronized(nativeLock) {
+                    offlineRecognizer?.release()
+                    onlineRecognizer?.release()
+                    offlineRecognizer = null
+                    onlineRecognizer = created
+                    isReleased = false
+                    isInitialized = true
+                }
+                Log.i(TAG, "SherpaSttEngine initialized from dir with transducer OnlineRecognizer ($encoderFile)")
+            }
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to initialize Sherpa-ONNX model from ${modelDir.absolutePath}", t)
+            Result.failure(t)
         }
     }
 
@@ -301,6 +421,11 @@ class SherpaSttEngine(
                     chunk.copyInto(merged, destinationOffset = offset)
                     offset += chunk.size
                 }
+                val padded = AudioPaddingUtils.padWithSilence(
+                    samples = merged,
+                    sampleRateHz = SAMPLE_RATE,
+                    padMs = AudioPaddingUtils.DEFAULT_PAD_MS
+                )
 
                 val rawText = synchronized(nativeLock) {
                     val rec = offlineRecognizer
@@ -309,7 +434,7 @@ class SherpaSttEngine(
                     } else {
                         val stream = rec.createStream()
                         try {
-                            stream.acceptWaveform(merged, SAMPLE_RATE)
+                            stream.acceptWaveform(padded, SAMPLE_RATE)
                             rec.decode(stream)
                             rec.getResult(stream).text
                         } finally {
@@ -585,7 +710,8 @@ class SherpaSttEngine(
         joiner: String,
         tokens: String,
         hotwordsFile: String?,
-        bpeVocabFile: String?
+        bpeVocabFile: String?,
+        hotwordsScore: Float = HOTWORDS_SCORE
     ): OnlineRecognizerConfig {
         val featureConfig = FeatureConfig().apply {
             sampleRate = SAMPLE_RATE
@@ -618,7 +744,7 @@ class SherpaSttEngine(
             maxActivePaths = MAX_ACTIVE_PATHS
             if (useHotwords) {
                 this.hotwordsFile = hotwordsFile
-                hotwordsScore = HOTWORDS_SCORE
+                this.hotwordsScore = hotwordsScore
             }
         }
     }

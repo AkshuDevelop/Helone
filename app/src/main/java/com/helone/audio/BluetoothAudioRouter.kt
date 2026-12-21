@@ -8,6 +8,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.helone.core.AudioRouter
 import kotlinx.coroutines.CompletableDeferred
@@ -164,8 +165,17 @@ class BluetoothAudioRouter(private val context: Context) : AudioRouter {
 
     private fun findScoCommunicationDevice(): AudioDeviceInfo? {
         return try {
-            audioManager.availableCommunicationDevices.firstOrNull {
+            val scoDevices = audioManager.availableCommunicationDevices.filter {
                 it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            }
+            if (scoDevices.isEmpty()) return null
+            // Prefer 16 kHz mSBC wideband-capable SCO devices when advertised.
+            scoDevices.firstOrNull { device ->
+                device.sampleRates.any { rate -> rate >= WIDEBAND_SAMPLE_RATE_HZ }
+            } ?: scoDevices.firstOrNull { device ->
+                device.sampleRates.isEmpty()
+            } ?: scoDevices.maxByOrNull { device ->
+                device.sampleRates.maxOrNull() ?: 0
             }
         } catch (_: SecurityException) {
             null
@@ -185,13 +195,45 @@ class BluetoothAudioRouter(private val context: Context) : AudioRouter {
     }
 
     private fun updateStateFromCommunicationDevice(device: AudioDeviceInfo?) {
-        if (device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-            _isBluetoothScoActive.value = true
-            _activeInputDeviceName.value = resolveDeviceLabel(device)
+        val isSco = device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        val deviceName = if (isSco) resolveDeviceLabel(device) else PHONE_MIC_LABEL
+        _isBluetoothScoActive.value = isSco
+        _activeInputDeviceName.value = deviceName
+        logAudioRouteDiagnostics(
+            sampleRateHz = resolveDeviceSampleRateHz(device),
+            deviceName = deviceName,
+            isScoActive = isSco
+        )
+    }
+
+    /**
+     * Logs audio route diagnostics reporting `mSBC 16kHz` vs `CVSD 8kHz` based on actual
+     * observed [sampleRateHz] (never assumes wideband or applies sample-duplication resampling).
+     */
+    fun logAudioRouteDiagnostics(
+        sampleRateHz: Int,
+        deviceName: String?,
+        isScoActive: Boolean
+    ) {
+        val label = deviceName?.takeIf { it.isNotBlank() } ?: PHONE_MIC_LABEL
+        val codecProfile = if (isScoActive) {
+            if (sampleRateHz >= WIDEBAND_SAMPLE_RATE_HZ) "mSBC 16kHz" else "CVSD 8kHz"
         } else {
-            _isBluetoothScoActive.value = false
-            _activeInputDeviceName.value = PHONE_MIC_LABEL
+            "non-SCO"
         }
+        Log.i(
+            TAG,
+            "Audio route: device='$label', scoActive=$isScoActive, sampleRateHz=$sampleRateHz, profile=$codecProfile"
+        )
+    }
+
+    private fun resolveDeviceSampleRateHz(device: AudioDeviceInfo?): Int {
+        if (device == null) return 0
+        val rates = device.sampleRates
+        if (rates.isEmpty()) {
+            return if (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) 0 else WIDEBAND_SAMPLE_RATE_HZ
+        }
+        return rates.maxOrNull() ?: 0
     }
 
     private fun resolveDeviceLabel(device: AudioDeviceInfo): String {
@@ -215,8 +257,10 @@ class BluetoothAudioRouter(private val context: Context) : AudioRouter {
     }
 
     private companion object {
+        const val TAG = "BluetoothAudioRouter"
         const val PHONE_MIC_LABEL = "Phone Mic"
         const val DEFAULT_BT_SCO_LABEL = "Bluetooth SCO"
         const val SCO_CONFIRM_TIMEOUT_MS = 800L
+        const val WIDEBAND_SAMPLE_RATE_HZ = 16_000
     }
 }

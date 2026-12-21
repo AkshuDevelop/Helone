@@ -28,12 +28,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.HorizontalDivider
@@ -59,15 +62,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.helone.data.AccentPalette
 import com.helone.data.AppThemeMode
-import com.helone.data.AsrBackendType
 import com.helone.data.HeloneSettings
 import com.helone.data.HeloneSettingsStore
+import com.helone.speech.ModelDownloadManager
+import com.helone.speech.ModelRegistry
 import com.helone.ui.components.HeloneCard
 import com.helone.ui.components.HeloneChevronRow
 import com.helone.ui.components.HeloneFlushCard
@@ -82,6 +87,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class SettingsSheet {
+    ASR_MODEL_MANAGER,
+    ASR_MODEL_INFO,
     CONTACT_NICKNAMES,
     SAVED_PLACES,
     COMMAND_SHORTCUTS,
@@ -97,6 +104,17 @@ fun SettingsScreen(
     HeloneSettingsStore.init(context)
     val settings by HeloneSettingsStore.settings.collectAsState()
     val colors = LocalHeloneColors.current
+
+    val modelDownloadManager = remember(context) {
+        ModelDownloadManager(context.applicationContext)
+    }
+    val installedModelIds by modelDownloadManager.installedModelIds.collectAsState()
+    val activeModelSpec = remember(settings.activeAsrModelId, installedModelIds) {
+        ModelRegistry.getSpec(settings.activeAsrModelId)
+            ?.takeIf { it.id in installedModelIds }
+            ?: ModelRegistry.pickFallbackModelId(installedModelIds.toList(), excludedId = "")
+                ?.let { ModelRegistry.getSpec(it) }
+    }
 
     var activeSheet by remember { mutableStateOf<SettingsSheet?>(null) }
 
@@ -234,29 +252,54 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "ASR Engine",
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp,
-                                color = colors.inkPrimary
-                            )
-                            HeloneMiniSegment(
-                                options = listOf(AsrBackendType.WHISPER, AsrBackendType.PARAKEET),
-                                selected = settings.asrBackend,
-                                onSelect = { backend ->
-                                    HeloneSettingsStore.update(context) { it.copy(asrBackend = backend) }
-                                },
-                                label = { backend ->
-                                    when (backend) {
-                                        AsrBackendType.WHISPER -> "Whisper"
-                                        AsrBackendType.PARAKEET -> "Parakeet"
-                                    }
+                                .heightIn(min = 54.dp)
+                                .clickable {
+                                    modelDownloadManager.refreshInstalledState()
+                                    activeSheet = SettingsSheet.ASR_MODEL_MANAGER
                                 }
+                                .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "ASR Speech Models",
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.sp,
+                                    color = colors.inkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = if (activeModelSpec != null) {
+                                        "${activeModelSpec.displayName} · ${activeModelSpec.approxSizeMb} MB"
+                                    } else {
+                                        "No model installed — tap to download"
+                                    },
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    color = if (activeModelSpec != null) colors.inkSecondary else colors.statusWarn,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = { activeSheet = SettingsSheet.ASR_MODEL_INFO },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = "Which model should I use?",
+                                    tint = colors.inkSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = colors.inkTertiary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 
@@ -441,6 +484,23 @@ fun SettingsScreen(
     }
 
     when (activeSheet) {
+        SettingsSheet.ASR_MODEL_MANAGER -> {
+            AsrModelManagerSheet(
+                manager = modelDownloadManager,
+                activeModelId = settings.activeAsrModelId,
+                onSelectModel = { modelId ->
+                    HeloneSettingsStore.update(context) {
+                        it.copy(activeAsrModelId = modelId)
+                    }
+                },
+                onDismiss = { activeSheet = null }
+            )
+        }
+        SettingsSheet.ASR_MODEL_INFO -> {
+            AsrModelInfoSheet(
+                onDismiss = { activeSheet = null }
+            )
+        }
         SettingsSheet.CONTACT_NICKNAMES -> {
             KeyValueEditorDialog(
                 title = "Contact Nicknames",
