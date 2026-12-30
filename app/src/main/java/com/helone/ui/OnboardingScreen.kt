@@ -218,7 +218,7 @@ private fun WelcomeStep() {
             ) {
                 FeatureRow(
                     icon = Icons.Rounded.GraphicEq,
-                    title = "Offline Parakeet AI",
+                    title = "Offline TinyASR AI",
                     description = "Fast on-device speech recognition with zero cloud dependency."
                 )
                 FeatureRow(

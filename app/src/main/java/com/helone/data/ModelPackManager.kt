@@ -10,7 +10,7 @@ import java.io.File
  */
 enum class ModelPackId {
     KWS,
-    PARAKEET,
+    TINYASR,
     WHISPER
 }
 
@@ -60,11 +60,11 @@ class ModelPackManager(private val context: Context) {
             summary = "Lightweight keyword spotting model for always-on wake word detection."
         ),
         PackSpec(
-            id = ModelPackId.PARAKEET,
-            displayName = "Parakeet ASR",
-            approxSizeMb = 120,
+            id = ModelPackId.TINYASR,
+            displayName = "TinyASR English",
+            approxSizeMb = 32,
             defaultVersion = "1.0.0",
-            summary = "Fast on-device English speech recognition model."
+            summary = "Ultra-light INT4 Rust+NEON English speech recognition model."
         ),
         PackSpec(
             id = ModelPackId.WHISPER,

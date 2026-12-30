@@ -16,33 +16,39 @@ data class AsrModelSpec(
     val guideSummary: String,
     val downloadUrl: String,
     val requiredFiles: List<String>,
-    val isTransducer: Boolean = false
+    val isTransducer: Boolean = false,
+    val companionUrls: List<String> = emptyList()
 )
 
 /**
- * Registry of supported on-device Sherpa-ONNX ASR models, their storage layout,
- * bundled-asset detection, and fallback selection.
+ * Registry of the 3 complementary on-device ASR models:
+ * 1. TinyASR English (Default — ~32 MiB INT4 Rust+NEON)
+ * 2. Zipformer Indian-EN (~68 MB int8 Sherpa-ONNX)
+ * 3. Whisper Small EN (~240 MB int8 Sherpa-ONNX)
  */
 object ModelRegistry {
-    const val DEFAULT_MODEL_ID = "moonshine_v2_small"
+    const val DEFAULT_MODEL_ID = "tinyasr_en"
     private const val MODELS_ROOT_DIR = "asr_models"
 
     private val BUNDLED_ASSET_DIRS: Map<String, String> = mapOf(
-        "whisper_small_en" to "models/stt",
-        "parakeet_tdt" to "models/parakeet"
+        "tinyasr_en" to "models/tinyasr",
+        "whisper_small_en" to "models/stt"
     )
 
     val models: List<AsrModelSpec> = listOf(
         AsrModelSpec(
-            id = "moonshine_v2_small",
-            displayName = "Moonshine v2 Small",
-            shortName = "Moonshine",
-            approxSizeMb = 130,
-            specialtyTag = "Default • Best everyday",
-            guideTitle = "Fast & balanced for daily rides",
-            guideSummary = "Low latency and strong accuracy for everyday voice commands in city traffic.",
-            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2",
-            requiredFiles = listOf("*encode*.onnx", "*decode*.onnx", "tokens.txt"),
+            id = "tinyasr_en",
+            displayName = "TinyASR English",
+            shortName = "TinyASR",
+            approxSizeMb = 32,
+            specialtyTag = "Default • INT4 Rust+NEON",
+            guideTitle = "Ultra-light & fast for daily rides",
+            guideSummary = "Zero-dependency Rust engine with ARM NEON/dotprod (~45 MB RAM) and built-in context-phrase biasing for BitChord, Mochy, Maps, contacts, and saved places.",
+            downloadUrl = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-es-it-pt.tzf.gz",
+            companionUrls = listOf(
+                "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz"
+            ),
+            requiredFiles = listOf("*.tzf", "silero_vad.onnx"),
             isTransducer = false
         ),
         AsrModelSpec(
@@ -50,9 +56,9 @@ object ModelRegistry {
             displayName = "Zipformer Indian-EN",
             shortName = "Zipformer IN",
             approxSizeMb = 68,
-            specialtyTag = "Lightweight • Native hotwords",
+            specialtyTag = "Indian-accent • Hotwords",
             guideTitle = "Tuned for Indian English & hotwords",
-            guideSummary = "Compact streaming transducer with native hotwords.txt boosting for contacts and places.",
+            guideSummary = "Compact streaming Sherpa-ONNX transducer with native hotwords.txt boosting for Indian contact names, apps, and places.",
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
             requiredFiles = listOf("*encoder*.onnx", "*decoder*.onnx", "*joiner*.onnx", "tokens.txt"),
             isTransducer = true
@@ -62,35 +68,11 @@ object ModelRegistry {
             displayName = "Whisper Small EN",
             shortName = "Whisper",
             approxSizeMb = 240,
-            specialtyTag = "Best heavy highway wind",
+            specialtyTag = "Heavy highway wind (80–100 km/h)",
             guideTitle = "Resilient in high wind & noise",
-            guideSummary = "Strongest robustness under heavy highway wind and helmet buffeting, with higher CPU cost.",
+            guideSummary = "Strongest robustness under heavy highway wind and helmet buffeting, with higher CPU and memory cost.",
             downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-small.en.tar.bz2",
             requiredFiles = listOf("*encoder*.onnx", "*decoder*.onnx", "tokens.txt"),
-            isTransducer = false
-        ),
-        AsrModelSpec(
-            id = "sensevoice_small",
-            displayName = "SenseVoice-Small",
-            shortName = "SenseVoice",
-            approxSizeMb = 230,
-            specialtyTag = "Fast mixed / Hinglish names",
-            guideTitle = "Great for mixed-language names",
-            guideSummary = "Fast non-autoregressive model that handles multilingual and Hinglish contact or place names.",
-            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2",
-            requiredFiles = listOf("model*.onnx", "tokens.txt"),
-            isTransducer = false
-        ),
-        AsrModelSpec(
-            id = "parakeet_tdt",
-            displayName = "Parakeet TDT 0.6B",
-            shortName = "Parakeet",
-            approxSizeMb = 640,
-            specialtyTag = "Quiet / benchmark reference",
-            guideTitle = "High-accuracy reference model",
-            guideSummary = "Best for quiet parked commands and benchmarking accuracy against smaller riding models.",
-            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
-            requiredFiles = listOf("*.onnx", "tokens.txt"),
             isTransducer = false
         )
     )
@@ -115,7 +97,7 @@ object ModelRegistry {
     }
 
     /**
-     * Returns the bundled asset path (e.g. `models/stt`) for [modelId] if present, or null.
+     * Returns the bundled asset path (e.g. `models/tinyasr`) for [modelId] if present, or null.
      */
     fun getBundledAssetDir(context: Context, modelId: String): String? {
         return if (isBundled(context, modelId)) BUNDLED_ASSET_DIRS[modelId] else null
@@ -136,6 +118,30 @@ object ModelRegistry {
         return models.mapNotNull { spec ->
             if (isModelInstalled(context, spec.id)) spec.id else null
         }.toSet()
+    }
+
+    /**
+     * Copies bundled asset files for [modelId] into `filesDir/asr_models/<modelId>/` if
+     * not already present on disk. Used by native path-based engines like TinyASR.
+     */
+    fun ensureExtractedFromAssets(context: Context, modelId: String): Boolean {
+        val spec = getSpec(modelId) ?: return false
+        val targetDir = getModelDir(context, modelId)
+        if (hasRequiredFilesInDir(targetDir, spec)) return true
+        val assetDir = BUNDLED_ASSET_DIRS[modelId] ?: return false
+        val files = runCatching { context.assets.list(assetDir)?.toList().orEmpty() }.getOrDefault(emptyList())
+        if (files.isEmpty()) return false
+        return runCatching {
+            if (!targetDir.exists()) targetDir.mkdirs()
+            for (name in files) {
+                val out = File(targetDir, name)
+                if (out.exists() && out.length() > 0L) continue
+                context.assets.open("$assetDir/$name").use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            hasRequiredFilesInDir(targetDir, spec)
+        }.getOrDefault(false)
     }
 
     /**

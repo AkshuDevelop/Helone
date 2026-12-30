@@ -15,7 +15,7 @@ enum class WakeMode {
 
 enum class AsrBackendType {
     WHISPER,
-    PARAKEET
+    TINYASR
 }
 
 enum class AppThemeMode {
@@ -48,7 +48,7 @@ data class HeloneSettings(
     val customWakeModelPath: String = "",
     val stage2AcceptThreshold: Float = 0.65f,
     val wakeMode: WakeMode = WakeMode.VAD_ASR,
-    val asrBackend: AsrBackendType = AsrBackendType.PARAKEET,
+    val asrBackend: AsrBackendType = AsrBackendType.TINYASR,
     val activeAsrModelId: String = ModelRegistry.DEFAULT_MODEL_ID,
     val voiceAlwaysSco: Boolean = false,
     val adaptiveSpeedThresholdKmh: Float = 35f,
@@ -136,9 +136,11 @@ object HeloneSettingsStore {
                 WakeMode.valueOf(prefs.getString(KEY_WAKE_MODE, WakeMode.VAD_ASR.name) ?: WakeMode.VAD_ASR.name)
             }.getOrDefault(WakeMode.VAD_ASR),
             asrBackend = runCatching {
-                AsrBackendType.valueOf(prefs.getString(KEY_ASR_BACKEND, AsrBackendType.PARAKEET.name) ?: AsrBackendType.PARAKEET.name)
-            }.getOrDefault(AsrBackendType.PARAKEET),
+                val raw = prefs.getString(KEY_ASR_BACKEND, AsrBackendType.TINYASR.name) ?: AsrBackendType.TINYASR.name
+                if (raw == "PARAKEET") AsrBackendType.TINYASR else AsrBackendType.valueOf(raw)
+            }.getOrDefault(AsrBackendType.TINYASR),
             activeAsrModelId = prefs.getString(KEY_ACTIVE_ASR_MODEL_ID, ModelRegistry.DEFAULT_MODEL_ID)
+                ?.takeIf { ModelRegistry.getSpec(it) != null }
                 ?: ModelRegistry.DEFAULT_MODEL_ID,
             adaptiveSpeedThresholdKmh = prefs.getFloat(KEY_ADAPTIVE_SPEED, 35f).coerceIn(15f, 80f),
             adaptiveParkedIdleMinutes = prefs.getInt(KEY_ADAPTIVE_IDLE, 3).coerceIn(1, 15),

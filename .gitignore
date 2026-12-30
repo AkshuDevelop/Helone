@@ -10,6 +10,18 @@ app/libs/*.aar
 .venv-cal/
 calibration_data/
 
+# Keystores & secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Local backups & Rust build artifacts
+ui_backup_old/
+third_party/tinyasr/target/
+third_party/tinyasr_src/target/
+third_party/tinyasr_jni/target/
+
+# Large binaries & release APKs (upload as GitHub Release assets)
 releases/*.apk
 scripts/__pycache__/
 *.pyc

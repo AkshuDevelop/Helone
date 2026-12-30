@@ -686,7 +686,7 @@ fun DebugPipelineScreen(
             onToggle = { expandDiagnostics = !expandDiagnostics },
             isAmoled = isAmoled
         ) {
-            Text("ASR Benchmark (Whisper vs Parakeet)", style = MaterialTheme.typography.titleSmall)
+            Text("ASR Benchmark (TinyASR vs Whisper)", style = MaterialTheme.typography.titleSmall)
             FilledTonalButton(
                 onClick = {
                     benchRunning = true
@@ -703,7 +703,7 @@ fun DebugPipelineScreen(
                 Text(if (benchRunning) "Running..." else "Run ASR Benchmark & Export CSV")
             }
             Text(
-                text = "Scores Whisper and Parakeet on your saved clips and exports a CSV of accuracy and latency (different from Export Dataset, which exports raw audio).",
+                text = "Scores TinyASR and Whisper on your saved clips and exports a CSV of accuracy and latency (different from Export Dataset, which exports raw audio).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -712,7 +712,7 @@ fun DebugPipelineScreen(
             }
             benchSummary?.let { sum ->
                 Text(
-                    text = "Files: ${sum.rows.size} | Avg Whisper: ${sum.avgWhisperMs} ms | Avg Parakeet: ${sum.avgParakeetMs} ms",
+                    text = "Files: ${sum.rows.size} | Avg Whisper: ${sum.avgWhisperMs} ms | Avg TinyASR: ${sum.avgParakeetMs} ms",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium
                 )
@@ -722,7 +722,7 @@ fun DebugPipelineScreen(
 
             Text("KWS Model", style = MaterialTheme.typography.titleSmall)
             Text(
-                text = "KWS (Keyword Spotting) is a tiny ~3 MB always-on trigger listener so large Whisper/Parakeet models only run after wake. It is optional in VAD_ASR and Earbud Tap modes.",
+                text = "KWS (Keyword Spotting) is a tiny ~3 MB always-on trigger listener so TinyASR/Whisper models only run after wake. It is optional in VAD_ASR and Earbud Tap modes.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

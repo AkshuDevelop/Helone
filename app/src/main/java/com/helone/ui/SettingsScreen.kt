@@ -995,7 +995,7 @@ private fun AdvancedDiagnosticsDialog(
                             Text(if (benchRunning) "Running Benchmark..." else "Run ASR Benchmark & Export CSV")
                         }
                         Text(
-                            text = "Scores Whisper and Parakeet on your saved clips and exports a CSV of accuracy and latency.",
+                            text = "Scores TinyASR, Zipformer Indian-EN, and Whisper on your saved clips and exports a CSV of accuracy and latency.",
                             fontFamily = InterFontFamily,
                             fontSize = 12.sp,
                             color = colors.inkSecondary

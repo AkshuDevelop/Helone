@@ -57,7 +57,7 @@ class AsrBenchmarkRunner(private val context: Context) {
     ): BenchmarkSummary {
         HeloneSettingsStore.init(context)
         val installed = ModelRegistry.getInstalledModelIds(context).toList()
-        val modelIds = installed.ifEmpty { listOf("whisper_small_en", "parakeet_tdt") }
+        val modelIds = installed.ifEmpty { listOf("tinyasr_en", "whisper_small_en") }
         val denoiserEnabled = HeloneSettingsStore.settings.value.denoiserEnabled
         return runAll(
             modelIds = modelIds,
@@ -84,7 +84,7 @@ class AsrBenchmarkRunner(private val context: Context) {
             .sortedBy { it.name }
             .toList()
 
-        val activeModelIds = modelIds.distinct().ifEmpty { listOf("whisper_small_en", "parakeet_tdt") }
+        val activeModelIds = modelIds.distinct().ifEmpty { listOf("tinyasr_en", "whisper_small_en") }
         val backends = LinkedHashMap<String, AsrBackend>()
         val initialized = LinkedHashMap<String, Boolean>()
 
@@ -144,7 +144,7 @@ class AsrBenchmarkRunner(private val context: Context) {
                         whisperText = text
                         whisperMs = elapsedMs
                         whisperMem = memMb
-                    } else if (modelId == "parakeet_tdt") {
+                    } else if (modelId == "tinyasr_en") {
                         parakeetText = text
                         parakeetMs = elapsedMs
                         parakeetMem = memMb
@@ -180,7 +180,7 @@ class AsrBenchmarkRunner(private val context: Context) {
         }
         val avgW = avgByModel["whisper_small_en"]
             ?: if (legacyRows.isNotEmpty()) legacyRows.map { it.whisperMs }.average().toLong() else 0L
-        val avgP = avgByModel["parakeet_tdt"]
+        val avgP = avgByModel["tinyasr_en"]
             ?: if (legacyRows.isNotEmpty()) legacyRows.map { it.parakeetMs }.average().toLong() else 0L
 
         BenchmarkSummary(
@@ -195,8 +195,8 @@ class AsrBenchmarkRunner(private val context: Context) {
 
     private fun createBackend(modelId: String): AsrBackend? {
         return when (modelId) {
+            "tinyasr_en" -> TinyAsrEngine(context)
             "whisper_small_en" -> WhisperAsrBackend(context)
-            "parakeet_tdt" -> ParakeetAsrBackend(context)
             else -> null
         }
     }

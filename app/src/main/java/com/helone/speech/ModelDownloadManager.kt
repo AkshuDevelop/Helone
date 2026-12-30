@@ -21,6 +21,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
@@ -92,22 +93,37 @@ class ModelDownloadManager(
                 extractDir.mkdirs()
 
                 val lowerUrl = spec.downloadUrl.lowercase()
-                val archiveName = when {
-                    lowerUrl.endsWith(".zip") -> "model.zip"
-                    lowerUrl.endsWith(".tar.bz2") -> "model.tar.bz2"
-                    else -> "model.archive"
-                }
-                val archiveFile = File(tmpDir, archiveName)
+                if (lowerUrl.endsWith(".gz") && !lowerUrl.endsWith(".tar.gz")) {
+                    val allUrls = listOf(spec.downloadUrl) + spec.companionUrls
+                    for (url in allUrls) {
+                        coroutineContext.ensureActive()
+                        val rawName = url.substringAfterLast('/').substringBefore('?')
+                        val outName = rawName.removeSuffix(".gz")
+                        val gzFile = File(tmpDir, rawName)
+                        downloadFile(modelId, url, gzFile)
+                        coroutineContext.ensureActive()
+                        setState(modelId, ModelDownloadState.Extracting)
+                        extractGzip(gzFile, File(extractDir, outName))
+                        gzFile.delete()
+                    }
+                } else {
+                    val archiveName = when {
+                        lowerUrl.endsWith(".zip") -> "model.zip"
+                        lowerUrl.endsWith(".tar.bz2") -> "model.tar.bz2"
+                        else -> "model.archive"
+                    }
+                    val archiveFile = File(tmpDir, archiveName)
 
-                downloadFile(modelId, spec.downloadUrl, archiveFile)
+                    downloadFile(modelId, spec.downloadUrl, archiveFile)
 
-                coroutineContext.ensureActive()
-                setState(modelId, ModelDownloadState.Extracting)
+                    coroutineContext.ensureActive()
+                    setState(modelId, ModelDownloadState.Extracting)
 
-                when {
-                    lowerUrl.endsWith(".zip") -> extractZip(archiveFile, extractDir)
-                    lowerUrl.endsWith(".tar.bz2") -> extractTarBz2(archiveFile, extractDir)
-                    else -> throw IllegalStateException("Unsupported archive format: $archiveName")
+                    when {
+                        lowerUrl.endsWith(".zip") -> extractZip(archiveFile, extractDir)
+                        lowerUrl.endsWith(".tar.bz2") -> extractTarBz2(archiveFile, extractDir)
+                        else -> throw IllegalStateException("Unsupported archive format: $archiveName")
+                    }
                 }
 
                 coroutineContext.ensureActive()
@@ -265,6 +281,19 @@ class ModelDownloadManager(
             }
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun extractGzip(gzFile: File, targetFile: File) {
+        GZIPInputStream(BufferedInputStream(FileInputStream(gzFile))).use { gis ->
+            FileOutputStream(targetFile).use { fos ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = gis.read(buf)
+                    if (n <= 0) break
+                    fos.write(buf, 0, n)
+                }
+            }
         }
     }
 
