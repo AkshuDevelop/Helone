@@ -18,6 +18,7 @@ import com.helone.data.HeloneSettingsStore
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
@@ -66,6 +67,7 @@ class SherpaSttEngine(
 
     private var offlineRecognizer: OfflineRecognizer? = null
     private var onlineRecognizer: OnlineRecognizer? = null
+    private var tinyAsrEngine: TinyAsrEngine? = null
     private var activeAudioRecord: AudioRecord? = null
 
     @Volatile
@@ -73,21 +75,43 @@ class SherpaSttEngine(
         private set
 
     override suspend fun initialize(): Result<Unit> = initMutex.withLock {
-        if (isInitialized && (offlineRecognizer != null || onlineRecognizer != null) && !isReleased) {
+        if (isInitialized && (tinyAsrEngine != null || offlineRecognizer != null || onlineRecognizer != null) && !isReleased) {
             return@withLock Result.success(Unit)
         }
 
         withContext(Dispatchers.IO) {
             try {
-                // First try loading the active downloaded model from filesDir/asr_models/<id>/.
                 val activeModelId = runCatching {
                     HeloneSettingsStore.init(context)
                     HeloneSettingsStore.settings.value.activeAsrModelId
-                }.getOrDefault("")
-                if (activeModelId.isNotBlank()) {
+                }.getOrDefault(ModelRegistry.DEFAULT_MODEL_ID)
+
+                // Default / TinyASR path: initialize TinyAsrEngine directly instead of Whisper.
+                if (activeModelId.isBlank() || activeModelId == ModelRegistry.DEFAULT_MODEL_ID) {
+                    val engine = TinyAsrEngine(context)
+                    val res = engine.initialize()
+                    if (res.isSuccess) {
+                        synchronized(nativeLock) {
+                            offlineRecognizer?.release()
+                            onlineRecognizer?.release()
+                            tinyAsrEngine?.release()
+                            offlineRecognizer = null
+                            onlineRecognizer = null
+                            tinyAsrEngine = engine
+                            isReleased = false
+                            isInitialized = true
+                        }
+                        Log.i(TAG, "SherpaSttEngine initialized with TinyAsrEngine")
+                        return@withContext Result.success(Unit)
+                    }
+                    Log.w(
+                        TAG,
+                        "TinyAsrEngine failed to initialize (${res.exceptionOrNull()?.message}); falling back to Sherpa-ONNX"
+                    )
+                } else {
                     val modelDir = ModelRegistry.getModelDir(context, activeModelId)
                     if (modelDir.exists() && modelDir.isDirectory) {
-                        val fsResult = tryInitializeFromDir(modelDir)
+                        val fsResult = tryInitializeFromDir(modelDir, activeModelId)
                         if (fsResult.isSuccess) {
                             return@withContext fsResult
                         }
@@ -182,7 +206,7 @@ class SherpaSttEngine(
      * Syncs `hotwords.txt` automatically for transducer models before constructing the recognizer.
      * Guards against missing/empty files without crashing native `sherpa-onnx`.
      */
-    private fun tryInitializeFromDir(modelDir: File): Result<Unit> {
+    private fun tryInitializeFromDir(modelDir: File, modelId: String = ""): Result<Unit> {
         if (!modelDir.exists() || !modelDir.isDirectory) {
             val msg = "Model directory does not exist: ${modelDir.absolutePath}"
             Log.w(TAG, msg)
@@ -197,6 +221,52 @@ class SherpaSttEngine(
             val msg = "No non-empty model files found in ${modelDir.absolutePath}"
             Log.w(TAG, msg)
             return Result.failure(IllegalStateException(msg))
+        }
+
+        // NeMo Parakeet TDT-CTC 110M int8 path.
+        if (modelId == "parakeet_tdt_ctc_110m") {
+            val modelFile = findModelFile(files, "model")
+            val tokensFile = files.firstOrNull { it.endsWith("tokens.txt") }
+            if (modelFile == null || tokensFile == null) {
+                return Result.failure(
+                    IllegalStateException("Missing *model*.onnx or tokens.txt in ${modelDir.absolutePath}")
+                )
+            }
+            return try {
+                val config = OfflineRecognizerConfig().apply {
+                    featConfig = FeatureConfig().apply {
+                        sampleRate = SAMPLE_RATE
+                        featureDim = FEATURE_DIM
+                        dither = 0.0f
+                    }
+                    modelConfig = OfflineModelConfig().apply {
+                        nemo = OfflineNemoEncDecCtcModelConfig().apply {
+                            model = File(modelDir, modelFile).absolutePath
+                        }
+                        tokens = File(modelDir, tokensFile).absolutePath
+                        numThreads = WHISPER_NUM_THREADS
+                        debug = false
+                        provider = "cpu"
+                    }
+                    decodingMethod = "greedy_search"
+                }
+                val created = OfflineRecognizer(assetManager = null, config = config)
+                synchronized(nativeLock) {
+                    offlineRecognizer?.release()
+                    onlineRecognizer?.release()
+                    tinyAsrEngine?.release()
+                    onlineRecognizer = null
+                    tinyAsrEngine = null
+                    offlineRecognizer = created
+                    isReleased = false
+                    isInitialized = true
+                }
+                Log.i(TAG, "SherpaSttEngine initialized from dir with Parakeet CTC ($modelFile)")
+                Result.success(Unit)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to initialize Parakeet CTC from ${modelDir.absolutePath}", t)
+                Result.failure(t)
+            }
         }
 
         val encoderFile = findModelFile(files, "encoder")
@@ -283,9 +353,10 @@ class SherpaSttEngine(
         onPartialResult: (String) -> Unit
     ): SttResult = captureMutex.withLock {
         withContext(Dispatchers.IO) {
+            val activeTiny = synchronized(nativeLock) { tinyAsrEngine }
             val activeOffline = synchronized(nativeLock) { offlineRecognizer }
             val activeOnline = synchronized(nativeLock) { onlineRecognizer }
-            if (!isInitialized || isReleased || (activeOffline == null && activeOnline == null)) {
+            if (!isInitialized || isReleased || (activeTiny == null && activeOffline == null && activeOnline == null)) {
                 Log.w(TAG, "captureAndRecognize() aborted: SherpaSttEngine is not initialized")
                 return@withContext SttResult(text = "", durationMs = 0L, timedOut = false)
             }
@@ -294,11 +365,149 @@ class SherpaSttEngine(
                 return@withContext SttResult(text = "", durationMs = 0L, timedOut = false)
             }
 
-            if (activeOffline != null) {
+            if (activeTiny != null) {
+                captureWithTinyAsr(activeTiny, maxDurationMs, silenceTimeoutMs, onPartialResult)
+            } else if (activeOffline != null) {
                 captureWithWhisper(activeOffline, maxDurationMs, silenceTimeoutMs, onPartialResult)
             } else {
                 captureWithZipformer(activeOnline!!, maxDurationMs, silenceTimeoutMs, onPartialResult)
             }
+        }
+    }
+
+    private suspend fun captureWithTinyAsr(
+        activeTiny: TinyAsrEngine,
+        maxDurationMs: Long,
+        silenceTimeoutMs: Long,
+        onPartialResult: (String) -> Unit
+    ): SttResult {
+        wasCancelled.set(false)
+        isCapturing.set(true)
+
+        val job = currentCoroutineContext()[Job]
+        val cancelHandle = job?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                isCapturing.set(false)
+                stopActiveAudioRecord()
+            }
+        }
+
+        val startTimeNs = System.nanoTime()
+        var timedOut = false
+        var finalText = ""
+        val capturedChunks = ArrayList<FloatArray>(128)
+        var totalSamples = 0
+        var hasDetectedSpeech = false
+        inCaptureLoop.set(true)
+
+        try {
+            if (maxDurationMs <= 0L) {
+                return SttResult(text = "", durationMs = 0L, timedOut = true)
+            }
+            val record = createAudioRecord()
+                ?: return SttResult(text = "", durationMs = 0L, timedOut = false)
+
+            val attached = synchronized(recordLock) {
+                if (isCapturing.get() && !isReleased) {
+                    activeAudioRecord = record
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!attached) {
+                try {
+                    record.release()
+                } catch (_: Throwable) {
+                }
+                return SttResult(text = "", durationMs = 0L, timedOut = false)
+            }
+
+            preprocessor.reset()
+            try {
+                record.startRecording()
+            } catch (e: IllegalStateException) {
+                Log.e(TAG, "AudioRecord.startRecording() failed in TinyASR STT", e)
+                return SttResult(text = "", durationMs = 0L, timedOut = false)
+            }
+
+            onPartialResult("Listening...")
+            val shortBuffer = ShortArray(FRAME_SAMPLES)
+            var lastSpeechActivityMs = 0L
+
+            while (isCapturing.get() && currentCoroutineContext().isActive) {
+                val nowBeforeReadMs = elapsedMillisSince(startTimeNs)
+                if (nowBeforeReadMs >= maxDurationMs) {
+                    timedOut = true
+                    break
+                }
+                val readCount = record.read(shortBuffer, 0, shortBuffer.size)
+                if (readCount < 0) {
+                    if (isCapturing.get() && !wasCancelled.get()) {
+                        Log.w(TAG, "AudioRecord.read() error in TinyASR STT: $readCount")
+                    }
+                    break
+                }
+                if (readCount == 0) continue
+
+                val floatFrame = pcmToNormalizedFloats(shortBuffer, readCount)
+                val processedFrame = preprocessor.process(floatFrame, SAMPLE_RATE)
+                capturedChunks.add(processedFrame)
+                totalSamples += processedFrame.size
+
+                val frameRms = computeRms(processedFrame)
+                val nowMs = elapsedMillisSince(startTimeNs)
+                if (frameRms >= SPEECH_RMS_THRESHOLD) {
+                    if (!hasDetectedSpeech) {
+                        hasDetectedSpeech = true
+                        onPartialResult("Hearing speech...")
+                    }
+                    lastSpeechActivityMs = nowMs
+                }
+                if (nowMs >= maxDurationMs) {
+                    timedOut = true
+                    break
+                }
+                if (silenceTimeoutMs > 0L &&
+                    hasDetectedSpeech &&
+                    (nowMs - lastSpeechActivityMs) >= silenceTimeoutMs
+                ) {
+                    break
+                }
+            }
+
+            currentCoroutineContext().ensureActive()
+            releaseActiveAudioRecord()
+
+            if (!wasCancelled.get() && !isReleased && totalSamples > 0 && hasDetectedSpeech) {
+                onPartialResult("Transcribing...")
+                val merged = FloatArray(totalSamples)
+                var offset = 0
+                for (chunk in capturedChunks) {
+                    chunk.copyInto(merged, destinationOffset = offset)
+                    offset += chunk.size
+                }
+                finalText = activeTiny.transcribe(merged, SAMPLE_RATE)
+                if (finalText.isNotEmpty()) {
+                    onPartialResult(finalText)
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.e(TAG, "Unexpected error during TinyASR STT capture", t)
+        } finally {
+            isCapturing.set(false)
+            inCaptureLoop.set(false)
+            cancelHandle?.dispose()
+            releaseActiveAudioRecord()
+        }
+
+        val totalDurationMs = elapsedMillisSince(startTimeNs)
+        return if (wasCancelled.get()) {
+            SttResult(text = "", durationMs = totalDurationMs, timedOut = false)
+        } else {
+            SttResult(text = finalText, durationMs = totalDurationMs, timedOut = timedOut)
         }
     }
 
@@ -649,6 +858,10 @@ class SherpaSttEngine(
 
         synchronized(nativeLock) {
             try {
+                tinyAsrEngine?.release()
+            } catch (_: Throwable) {
+            }
+            try {
                 offlineRecognizer?.release()
             } catch (_: Throwable) {
             }
@@ -656,6 +869,7 @@ class SherpaSttEngine(
                 onlineRecognizer?.release()
             } catch (_: Throwable) {
             }
+            tinyAsrEngine = null
             offlineRecognizer = null
             onlineRecognizer = null
         }

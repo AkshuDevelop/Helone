@@ -66,7 +66,9 @@ fun RideScreen(
     triggerMode: RideTriggerMode = RideTriggerMode.WAKE_WORD,
     onSelectTriggerMode: (RideTriggerMode) -> Unit = {},
     onManualWake: () -> Unit = {},
-    recentCommands: List<RideCommandLog> = emptyList()
+    recentCommands: List<RideCommandLog> = emptyList(),
+    liveTranscript: String = "",
+    isCapturing: Boolean = false
 ) {
     val colors = MaterialTheme.heloneColors
     val scrollState = rememberScrollState()
@@ -244,6 +246,52 @@ fun RideScreen(
                 level = audioLevel,
                 active = isRideActive
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val transcriptText = when {
+                isCapturing && liveTranscript.isBlank() -> "Listening…"
+                liveTranscript.isNotBlank() -> liveTranscript
+                else -> "Ready"
+            }
+            val transcriptColor = when {
+                isCapturing && liveTranscript.isBlank() -> colors.accent
+                liveTranscript.isNotBlank() -> colors.inkPrimary
+                else -> colors.inkTertiary
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.canvas.copy(alpha = 0.55f))
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "LIVE",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                        color = if (isCapturing) colors.accent else colors.inkTertiary
+                    )
+                    Text(
+                        text = transcriptText,
+                        fontFamily = InterFontFamily,
+                        fontWeight = if (liveTranscript.isNotBlank()) FontWeight.Medium else FontWeight.Normal,
+                        fontSize = 13.sp,
+                        color = transcriptColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
         // 2-column Telemetry Bento (12.dp gap)

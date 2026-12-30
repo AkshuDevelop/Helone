@@ -1,14 +1,19 @@
-## Helone v1.5.0 — TinyASR & Tarmac UI
+## Helone v1.6.0 — Simplicity, Live Transcript & TinyASR Accuracy
+
+> **Want all legacy manual settings & the Record tab?**
+> We're moving toward simplicity. Download **[Helone v1.5.0](https://github.com/AkshuDevelop/Helone/releases/tag/v1.5.0)** if you prefer manual threshold sliders, Advanced & Diagnostics, and the Record tab.
 
 ### Highlights
-- **New Default Engine — Telegram TinyASR English (~32 MiB INT4 Rust+NEON):** Zero-dependency Rust speech engine cross-compiled for `arm64-v8a` with ARM NEON/dotprod, 16 kHz mono float32 PCM, 250 ms leading/trailing silence padding, 4-thread Snapdragon 888 big-core pinning, `beam = 4`, and built-in **context-phrase biasing** (`BitChord`, `Mochy`, `Mochi`, `Google Maps`, contacts, saved places).
-- **Pruned 3-Model Lineup:** Removed **Parakeet TDT (640 MB)**, bundled Parakeet assets (`128 MB`), **Moonshine v2 Small**, and **SenseVoice-Small**. Kept only:
-  1. **TinyASR English** (Default — ~32 MiB INT4)
-  2. **Zipformer Indian-EN** (~68 MB int8, native `hotwords.txt`)
-  3. **Whisper Small EN** (~240 MB int8, heavy highway wind 80–100 km/h)
-- **Tarmac & Brass UI + Context-Adaptive Auto-SCO:** System/AMOLED/Light themes, 5 accent swatches, live waveform, machined faders, and automatic A2DP/SCO switching based on music playback, GPS speed, and incoming ODialer calls.
-- **Signed Release Build:** Added ProGuard/R8 `-keep` rules for JNI (`TinyAsrEngine`, Sherpa-ONNX, RNNoise, Silero VAD) and local release signing.
+- **TinyASR Accuracy Fix (Now Truly Live):** Wired `TinyAsrEngine` directly into `SherpaSttEngine` (live rides previously fell back to bundled Whisper), added `-3 dBFS` peak normalization (capped 8× gain), 250 ms silence padding, and `"Hey Helone"` / `"Hey Rider"` context biasing.
+- **Much Smaller APK (`127 MB`, down from `281 MB`):** Only **TinyASR English** (~36 MB) is bundled inside the APK. Both optional engines are downloadable, deletable, and reinstallable inside **Settings → ASR Speech Models** (every model `≤ 200 MB`):
+  1. **TinyASR English** (~36 MB, **bundled default**)
+  2. **Parakeet TDT-CTC 110M** (~131 MB, downloadable)
+  3. **Whisper Base EN** (~160 MB, downloadable)
+- **Dual Wake Phrases:** Active support for both **`"Hey Helone"`** and **`"Hey Rider"`**.
+- **Real-Time Live Transcript:** Live transcript bar right under the Ride waveform shows `"Listening…"` while capturing and updates as you speak.
+- **Noise Suppression + Info Box:** Pure-Kotlin 150 Hz Butterworth HPF + adaptive noise-floor gate + AGC + soft limiter, with a clear info box explaining when to enable/disable it.
+- **Cleaner 2-Tab UI:** Kept only **Ride** and **Settings**. Removed the **Record** tab, **Advanced & Diagnostics**, the **Auto Control** toggle, and manual threshold sliders.
+- **Earbud Triple-Tap Setup:** Added a skippable onboarding step and a **Settings** row opening Android's **Default Digital Assistant** settings with HeyMelody/OnePlus Buds instructions.
 
 ### Install
-Download **`Helone-release.apk`** below and install on Android 12+ (API 31–35, `arm64-v8a`).
-*(If upgrading from an older debug APK, uninstall the debug build once before installing the signed release APK.)*
+Download **`Helone-release.apk`** below (`127 MB`, signed, Android 12+, `arm64-v8a`).

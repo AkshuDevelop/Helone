@@ -2,6 +2,7 @@ package com.helone.ui
 
 import android.content.Intent
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -93,7 +94,7 @@ private enum class SettingsSheet {
     SAVED_PLACES,
     COMMAND_SHORTCUTS,
     VOICE_FEATURES,
-    ADVANCED_DIAGNOSTICS
+    EARBUD_SETUP
 }
 
 @Composable
@@ -306,19 +307,7 @@ fun SettingsScreen(
                         HorizontalDivider(thickness = 1.dp, color = colors.border)
 
                         ToggleSettingRow(
-                            title = "Auto Control",
-                            checked = settings.autoControlEnabled,
-                            onCheckedChange = { checked ->
-                                HeloneSettingsStore.update(context) {
-                                    it.copy(autoControlEnabled = checked)
-                                }
-                            }
-                        )
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                        ToggleSettingRow(
-                            title = "RNNoise / GTCRN Denoiser",
+                            title = "Noise Suppression (Denoiser)",
                             checked = settings.denoiserEnabled,
                             onCheckedChange = { checked ->
                                 HeloneSettingsStore.update(context) {
@@ -326,106 +315,29 @@ fun SettingsScreen(
                                 }
                             }
                         )
-                    }
-                }
-            }
 
-            // Card 3: 5 MachinedFaderSlider rows with hairline dividers
-            item {
-                val fadersEnabled = !settings.autoControlEnabled
-                HeloneCard(contentPadding = PaddingValues(0.dp)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        if (!fadersEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.canvas)
+                                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
                             Text(
-                                text = "Auto Control is managing thresholds",
-                                fontFamily = JetBrainsMonoFontFamily,
+                                text = "150 Hz HPF + adaptive wind/noise gate.\nTurn ON when riding or windy · Turn OFF in quiet rooms.",
+                                fontFamily = InterFontFamily,
                                 fontSize = 12.sp,
-                                color = colors.inkSecondary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                lineHeight = 16.sp,
+                                color = colors.inkSecondary
                             )
-                            HorizontalDivider(thickness = 1.dp, color = colors.border)
                         }
-                        FaderSettingRow(
-                            title = "Adaptive Speed Threshold",
-                            valueText = "${settings.adaptiveSpeedThresholdKmh.roundToInt()} km/h",
-                            value = settings.adaptiveSpeedThresholdKmh,
-                            valueRange = 15f..80f,
-                            enabled = fadersEnabled,
-                            onValueChange = { v ->
-                                HeloneSettingsStore.update(context) {
-                                    it.copy(adaptiveSpeedThresholdKmh = v.roundToInt().toFloat())
-                                }
-                            }
-                        )
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                        FaderSettingRow(
-                            title = "Parked Idle Timeout",
-                            valueText = "${settings.adaptiveParkedIdleMinutes} min",
-                            value = settings.adaptiveParkedIdleMinutes.toFloat(),
-                            valueRange = 1f..15f,
-                            steps = 13,
-                            enabled = fadersEnabled,
-                            onValueChange = { v ->
-                                HeloneSettingsStore.update(context) {
-                                    it.copy(adaptiveParkedIdleMinutes = v.roundToInt().coerceIn(1, 15))
-                                }
-                            }
-                        )
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                        FaderSettingRow(
-                            title = "TTS Speech Rate",
-                            valueText = String.format(Locale.US, "%.1fx", settings.ttsSpeechRate),
-                            value = settings.ttsSpeechRate,
-                            valueRange = 0.8f..1.4f,
-                            enabled = fadersEnabled,
-                            onValueChange = { v ->
-                                val snapped = (v * 10f).roundToInt() / 10f
-                                HeloneSettingsStore.update(context) {
-                                    it.copy(ttsSpeechRate = snapped.coerceIn(0.8f, 1.4f))
-                                }
-                            }
-                        )
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                        FaderSettingRow(
-                            title = "Contact Match Sensitivity",
-                            valueText = "${(settings.contactMatchThreshold * 100).roundToInt()}%",
-                            value = settings.contactMatchThreshold,
-                            valueRange = 0.45f..0.85f,
-                            enabled = fadersEnabled,
-                            onValueChange = { v ->
-                                val snapped = (v * 100f).roundToInt() / 100f
-                                HeloneSettingsStore.update(context) {
-                                    it.copy(contactMatchThreshold = snapped.coerceIn(0.45f, 0.85f))
-                                }
-                            }
-                        )
-
-                        HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                        FaderSettingRow(
-                            title = "Command Window",
-                            valueText = "${settings.commandCaptureTimeoutSec} s",
-                            value = settings.commandCaptureTimeoutSec.toFloat(),
-                            valueRange = 4f..12f,
-                            steps = 7,
-                            enabled = fadersEnabled,
-                            onValueChange = { v ->
-                                HeloneSettingsStore.update(context) {
-                                    it.copy(commandCaptureTimeoutSec = v.roundToInt().coerceIn(4, 12))
-                                }
-                            }
-                        )
                     }
                 }
             }
 
-            // Card 4: 5 HeloneChevronRow items (54.dp)
+            // Card 3: Rows (54.dp)
             item {
                 HeloneFlushCard {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -457,8 +369,8 @@ fun SettingsScreen(
                             showDivider = true
                         )
                         HeloneChevronRow(
-                            title = "Advanced & Diagnostics",
-                            onClick = { activeSheet = SettingsSheet.ADVANCED_DIAGNOSTICS },
+                            title = "Earbud Triple-Tap Setup",
+                            onClick = { activeSheet = SettingsSheet.EARBUD_SETUP },
                             modifier = Modifier.heightIn(min = 54.dp),
                             showDivider = false
                         )
@@ -564,8 +476,8 @@ fun SettingsScreen(
                 onDismiss = { activeSheet = null }
             )
         }
-        SettingsSheet.ADVANCED_DIAGNOSTICS -> {
-            AdvancedDiagnosticsDialog(
+        SettingsSheet.EARBUD_SETUP -> {
+            EarbudTripleTapSetupDialog(
                 onDismiss = { activeSheet = null }
             )
         }
@@ -925,134 +837,51 @@ private fun VoiceFeaturesDialog(
 }
 
 @Composable
-private fun AdvancedDiagnosticsDialog(
+private fun EarbudTripleTapSetupDialog(
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val colors = LocalHeloneColors.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
+    TarmacDialogShell(title = "Earbud Triple-Tap Setup", onDismiss = onDismiss) {
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = colors.canvas,
-            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Advanced & Diagnostics",
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                        color = colors.inkPrimary
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
-                            tint = colors.inkSecondary
+            Text(
+                text = "1. Map right-earbud triple-tap to Voice Assistant in HeyMelody / OnePlus Buds.\n2. Select Helone as Default Digital Assistant.",
+                fontFamily = InterFontFamily,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = colors.inkPrimary
+            )
+            Button(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = colors.border)
-                val context = LocalContext.current
-                val scope = rememberCoroutineScope()
-                val triggerEvents by TriggerHistoryStore.events.collectAsState()
-                var benchRunning by remember { mutableStateOf(false) }
-                var benchStatus by remember { mutableStateOf("") }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                benchRunning = true
-                                scope.launch {
-                                    val runner = AsrBenchmarkRunner(context)
-                                    val sum = runner.runAll { msg -> benchStatus = msg }
-                                    benchStatus = "CSV: ${sum.csvFile.absolutePath} (${sum.rows.size} files)"
-                                    benchRunning = false
-                                }
-                            },
-                            enabled = !benchRunning,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (benchRunning) "Running Benchmark..." else "Run ASR Benchmark & Export CSV")
-                        }
-                        Text(
-                            text = "Scores TinyASR, Zipformer Indian-EN, and Whisper on your saved clips and exports a CSV of accuracy and latency.",
-                            fontFamily = InterFontFamily,
-                            fontSize = 12.sp,
-                            color = colors.inkSecondary
-                        )
-                        if (benchStatus.isNotEmpty()) {
-                            Text(
-                                text = benchStatus,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
-                                color = colors.accent
+                    } catch (_: Exception) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }
                     }
-
-                    HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Last 20 Triggers",
-                            fontFamily = InterFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = colors.inkPrimary
-                        )
-                        val recent = triggerEvents.take(20)
-                        if (recent.isEmpty()) {
-                            Text(
-                                text = "No trigger events recorded yet.",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                color = colors.inkSecondary
-                            )
-                        } else {
-                            recent.forEach { ev ->
-                                Text(
-                                    text = ev.toString(),
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
-                                    color = colors.inkSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-                    OutlinedButton(
-                        onClick = {
-                            HeloneSettingsStore.update(context) {
-                                it.copy(onboardingCompleted = false)
-                            }
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Replay Intro & Setup")
-                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Assistant Settings")
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Done")
                 }
             }
         }

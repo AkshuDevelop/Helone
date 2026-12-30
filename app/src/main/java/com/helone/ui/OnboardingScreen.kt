@@ -1,8 +1,10 @@
 package com.helone.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -70,7 +72,7 @@ import com.helone.ui.theme.heloneColors
 fun OnboardingScreen(onFinish: () -> Unit) {
     val colors = MaterialTheme.heloneColors
     var step by remember { mutableIntStateOf(0) }
-    val totalSteps = 3
+    val totalSteps = 4
 
     Scaffold(
         containerColor = colors.canvas
@@ -126,6 +128,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 when (currentStep) {
                     0 -> WelcomeStep()
                     1 -> HowItWorksStep()
+                    2 -> EarbudTripleTapStep(onSkip = { step = 3 })
                     else -> PermissionsStep()
                 }
             }
@@ -281,6 +284,75 @@ private fun HowItWorksStep() {
                     title = "Home-Screen Widgets",
                     description = "Add the Quick Settings tile or translucent widgets for 1-tap control."
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EarbudTripleTapStep(
+    onSkip: () -> Unit
+) {
+    val colors = MaterialTheme.heloneColors
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Earbud Triple-Tap Setup",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.inkPrimary
+        )
+        Text(
+            text = "Optional: trigger Helone instantly with a triple-tap on your right earbud.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.inkSecondary
+        )
+        HeloneCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "1. Map right-earbud triple-tap to Voice Assistant in HeyMelody / OnePlus Buds.\n2. Select Helone as Default Digital Assistant.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkPrimary
+                )
+                Button(
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.accentInk
+                    )
+                ) {
+                    Text("Open Assistant Settings", fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Skip for now", color = colors.inkSecondary)
+                }
             }
         }
     }

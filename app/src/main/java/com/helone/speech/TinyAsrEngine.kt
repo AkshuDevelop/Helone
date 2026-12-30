@@ -81,7 +81,8 @@ class TinyAsrEngine(
             val handle = nativeHandle
             if (handle == 0L || samples.isEmpty()) return@withContext ""
 
-            val padded = padWithSilence(samples, sampleRate, SILENCE_PAD_MS)
+            val normalized = normalizeForTinyAsr(samples)
+            val padded = padWithSilence(normalized, sampleRate, SILENCE_PAD_MS)
             val (ctxTitle, ctxDesc) = buildContextBiasing()
             try {
                 nativeTranscribe(
@@ -111,7 +112,10 @@ class TinyAsrEngine(
     }
 
     private fun buildContextBiasing(): Pair<String, String> {
-        val coreTerms = listOf("BitChord", "Mochy", "Mochi", "Google Maps", "Helone", "Gemini")
+        val coreTerms = listOf(
+            "Hey Helone", "Hey Rider",
+            "BitChord", "Mochy", "Mochi", "Google Maps", "Helone", "Gemini"
+        )
         val settings = runCatching {
             HeloneSettingsStore.init(context)
             HeloneSettingsStore.settings.value
@@ -161,6 +165,31 @@ class TinyAsrEngine(
             runCatching { nativeVersion() }.getOrDefault(0)
         } else {
             0
+        }
+
+        /**
+         * Normalizes quiet mic audio toward ~-3 dBFS peak (0.707f), capped at 8.0x max gain
+         * so pure silence/noise floors are not amplified into clipping.
+         */
+        fun normalizeForTinyAsr(
+            samples: FloatArray,
+            targetPeak: Float = 0.707f,
+            maxGain: Float = 8.0f
+        ): FloatArray {
+            if (samples.isEmpty()) return samples
+            var peak = 0f
+            for (s in samples) {
+                val a = kotlin.math.abs(s)
+                if (a > peak) peak = a
+            }
+            if (peak < 1e-4f) return samples
+            val gain = minOf(targetPeak / peak, maxGain)
+            if (gain <= 1.0f && peak <= 1.0f) return samples
+            val out = FloatArray(samples.size)
+            for (i in samples.indices) {
+                out[i] = (samples[i] * gain).coerceIn(-1.0f, 1.0f)
+            }
+            return out
         }
 
         /**

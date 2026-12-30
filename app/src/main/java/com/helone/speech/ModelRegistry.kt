@@ -21,18 +21,17 @@ data class AsrModelSpec(
 )
 
 /**
- * Registry of the 3 complementary on-device ASR models:
- * 1. TinyASR English (Default — ~32 MiB INT4 Rust+NEON)
- * 2. Zipformer Indian-EN (~68 MB int8 Sherpa-ONNX)
- * 3. Whisper Small EN (~240 MB int8 Sherpa-ONNX)
+ * Registry of the 3 complementary on-device ASR models (all <= 200 MB):
+ * 1. TinyASR English (Default — bundled ~36 MB INT4 Rust+NEON)
+ * 2. Parakeet TDT-CTC 110M (~131 MB int8 Sherpa-ONNX NeMo CTC)
+ * 3. Whisper Base EN (~160 MB int8 Sherpa-ONNX)
  */
 object ModelRegistry {
     const val DEFAULT_MODEL_ID = "tinyasr_en"
     private const val MODELS_ROOT_DIR = "asr_models"
 
     private val BUNDLED_ASSET_DIRS: Map<String, String> = mapOf(
-        "tinyasr_en" to "models/tinyasr",
-        "whisper_small_en" to "models/stt"
+        "tinyasr_en" to "models/tinyasr"
     )
 
     val models: List<AsrModelSpec> = listOf(
@@ -40,10 +39,10 @@ object ModelRegistry {
             id = "tinyasr_en",
             displayName = "TinyASR English",
             shortName = "TinyASR",
-            approxSizeMb = 32,
+            approxSizeMb = 36,
             specialtyTag = "Default • INT4 Rust+NEON",
             guideTitle = "Ultra-light & fast for daily rides",
-            guideSummary = "Zero-dependency Rust engine with ARM NEON/dotprod (~45 MB RAM) and built-in context-phrase biasing for BitChord, Mochy, Maps, contacts, and saved places.",
+            guideSummary = "Bundled zero-dependency Rust engine with ARM NEON/dotprod (~45 MB RAM) and built-in context-phrase biasing for BitChord, Mochy, Maps, contacts, and saved places.",
             downloadUrl = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-es-it-pt.tzf.gz",
             companionUrls = listOf(
                 "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz"
@@ -52,26 +51,26 @@ object ModelRegistry {
             isTransducer = false
         ),
         AsrModelSpec(
-            id = "zipformer_indian_en",
-            displayName = "Zipformer Indian-EN",
-            shortName = "Zipformer IN",
-            approxSizeMb = 68,
-            specialtyTag = "Indian-accent • Hotwords",
-            guideTitle = "Tuned for Indian English & hotwords",
-            guideSummary = "Compact streaming Sherpa-ONNX transducer with native hotwords.txt boosting for Indian contact names, apps, and places.",
-            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
-            requiredFiles = listOf("*encoder*.onnx", "*decoder*.onnx", "*joiner*.onnx", "tokens.txt"),
-            isTransducer = true
+            id = "parakeet_tdt_ctc_110m",
+            displayName = "Parakeet TDT-CTC 110M",
+            shortName = "Parakeet",
+            approxSizeMb = 131,
+            specialtyTag = "Fast English • NeMo CTC",
+            guideTitle = "High-accuracy fast offline English",
+            guideSummary = "Compact NVIDIA NeMo Parakeet TDT-CTC 110M int8 model via Sherpa-ONNX for accurate voice commands and contact names.",
+            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8.tar.bz2",
+            requiredFiles = listOf("*model*.onnx", "tokens.txt"),
+            isTransducer = false
         ),
         AsrModelSpec(
-            id = "whisper_small_en",
-            displayName = "Whisper Small EN",
-            shortName = "Whisper",
-            approxSizeMb = 240,
-            specialtyTag = "Heavy highway wind (80–100 km/h)",
-            guideTitle = "Resilient in high wind & noise",
-            guideSummary = "Strongest robustness under heavy highway wind and helmet buffeting, with higher CPU and memory cost.",
-            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-small.en.tar.bz2",
+            id = "whisper_base_en",
+            displayName = "Whisper Base EN",
+            shortName = "Whisper Base",
+            approxSizeMb = 160,
+            specialtyTag = "Noisy rides & wind",
+            guideTitle = "Resilient in wind & background noise",
+            guideSummary = "Balanced Whisper Base EN int8 model via Sherpa-ONNX offering strong noise robustness while staying under 200 MB.",
+            downloadUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.en.tar.bz2",
             requiredFiles = listOf("*encoder*.onnx", "*decoder*.onnx", "tokens.txt"),
             isTransducer = false
         )

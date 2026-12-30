@@ -57,7 +57,7 @@ class AsrBenchmarkRunner(private val context: Context) {
     ): BenchmarkSummary {
         HeloneSettingsStore.init(context)
         val installed = ModelRegistry.getInstalledModelIds(context).toList()
-        val modelIds = installed.ifEmpty { listOf("tinyasr_en", "whisper_small_en") }
+        val modelIds = installed.ifEmpty { listOf("tinyasr_en", "parakeet_tdt_ctc_110m", "whisper_base_en") }
         val denoiserEnabled = HeloneSettingsStore.settings.value.denoiserEnabled
         return runAll(
             modelIds = modelIds,
@@ -84,7 +84,7 @@ class AsrBenchmarkRunner(private val context: Context) {
             .sortedBy { it.name }
             .toList()
 
-        val activeModelIds = modelIds.distinct().ifEmpty { listOf("tinyasr_en", "whisper_small_en") }
+        val activeModelIds = modelIds.distinct().ifEmpty { listOf("tinyasr_en", "parakeet_tdt_ctc_110m", "whisper_base_en") }
         val backends = LinkedHashMap<String, AsrBackend>()
         val initialized = LinkedHashMap<String, Boolean>()
 
@@ -140,11 +140,11 @@ class AsrBenchmarkRunner(private val context: Context) {
                         )
                     )
 
-                    if (modelId == "whisper_small_en") {
+                    if (modelId == "whisper_base_en") {
                         whisperText = text
                         whisperMs = elapsedMs
                         whisperMem = memMb
-                    } else if (modelId == "tinyasr_en") {
+                    } else if (modelId == "tinyasr_en" || modelId == "parakeet_tdt_ctc_110m") {
                         parakeetText = text
                         parakeetMs = elapsedMs
                         parakeetMem = memMb
@@ -178,9 +178,9 @@ class AsrBenchmarkRunner(private val context: Context) {
             val modelRows = csvRows.filter { it.modelId == id }
             if (modelRows.isNotEmpty()) modelRows.map { it.latencyMs }.average().toLong() else 0L
         }
-        val avgW = avgByModel["whisper_small_en"]
+        val avgW = avgByModel["whisper_base_en"]
             ?: if (legacyRows.isNotEmpty()) legacyRows.map { it.whisperMs }.average().toLong() else 0L
-        val avgP = avgByModel["tinyasr_en"]
+        val avgP = avgByModel["parakeet_tdt_ctc_110m"] ?: avgByModel["tinyasr_en"]
             ?: if (legacyRows.isNotEmpty()) legacyRows.map { it.parakeetMs }.average().toLong() else 0L
 
         BenchmarkSummary(
@@ -196,7 +196,8 @@ class AsrBenchmarkRunner(private val context: Context) {
     private fun createBackend(modelId: String): AsrBackend? {
         return when (modelId) {
             "tinyasr_en" -> TinyAsrEngine(context)
-            "whisper_small_en" -> WhisperAsrBackend(context)
+            "parakeet_tdt_ctc_110m" -> ParakeetCtcAsrBackend(context)
+            "whisper_base_en" -> WhisperAsrBackend(context)
             else -> null
         }
     }

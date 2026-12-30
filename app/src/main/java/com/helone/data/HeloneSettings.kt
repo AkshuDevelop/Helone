@@ -110,6 +110,14 @@ object HeloneSettingsStore {
     private const val KEY_SAVED_PLACES = "saved_places"
     private const val KEY_CUSTOM_COMMAND_ALIASES = "custom_command_aliases"
 
+    private val LEGACY_MODEL_IDS = setOf(
+        "whisper_small_en",
+        "zipformer_indian_en",
+        "parakeet_tdt",
+        "moonshine_v2_small",
+        "sensevoice_small"
+    )
+
     private val _settings = MutableStateFlow(HeloneSettings())
     val settings: StateFlow<HeloneSettings> = _settings.asStateFlow()
 
@@ -140,7 +148,9 @@ object HeloneSettingsStore {
                 if (raw == "PARAKEET") AsrBackendType.TINYASR else AsrBackendType.valueOf(raw)
             }.getOrDefault(AsrBackendType.TINYASR),
             activeAsrModelId = prefs.getString(KEY_ACTIVE_ASR_MODEL_ID, ModelRegistry.DEFAULT_MODEL_ID)
-                ?.takeIf { ModelRegistry.getSpec(it) != null }
+                ?.takeIf { id ->
+                    id !in LEGACY_MODEL_IDS && ModelRegistry.getSpec(id) != null
+                }
                 ?: ModelRegistry.DEFAULT_MODEL_ID,
             adaptiveSpeedThresholdKmh = prefs.getFloat(KEY_ADAPTIVE_SPEED, 35f).coerceIn(15f, 80f),
             adaptiveParkedIdleMinutes = prefs.getInt(KEY_ADAPTIVE_IDLE, 3).coerceIn(1, 15),
@@ -153,7 +163,7 @@ object HeloneSettingsStore {
             highwayVolumeBoost = prefs.getBoolean(KEY_HIGHWAY_VOLUME_BOOST, true),
             disambiguationPrompts = prefs.getBoolean(KEY_DISAMBIGUATION_PROMPTS, true),
             ttsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, true),
-            autoControlEnabled = prefs.getBoolean(KEY_AUTO_CONTROL_ENABLED, true),
+            autoControlEnabled = true,
             onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false),
             customContactAliases = deserializeMap(prefs.getString(KEY_CUSTOM_CONTACT_ALIASES, "")),
             savedPlaces = deserializeMap(prefs.getString(KEY_SAVED_PLACES, "")),

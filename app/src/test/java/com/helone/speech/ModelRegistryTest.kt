@@ -22,31 +22,37 @@ class ModelRegistryTest {
 
         val expectedIds = listOf(
             "tinyasr_en",
-            "zipformer_indian_en",
-            "whisper_small_en"
+            "parakeet_tdt_ctc_110m",
+            "whisper_base_en"
         )
         assertEquals(expectedIds, models.map { it.id })
         assertEquals("tinyasr_en", ModelRegistry.DEFAULT_MODEL_ID)
 
+        for (spec in models) {
+            assertTrue("${spec.id} must be <= 200 MB", spec.approxSizeMb <= 200)
+        }
+
         val tinyasr = ModelRegistry.getSpec("tinyasr_en")
         assertNotNull(tinyasr)
         assertEquals("TinyASR", tinyasr!!.shortName)
-        assertEquals(32, tinyasr.approxSizeMb)
+        assertEquals(36, tinyasr.approxSizeMb)
         assertFalse(tinyasr.isTransducer)
         assertTrue(tinyasr.companionUrls.isNotEmpty())
 
-        val zipformer = ModelRegistry.getSpec("zipformer_indian_en")
-        assertNotNull(zipformer)
-        assertEquals("Zipformer IN", zipformer!!.shortName)
-        assertEquals(68, zipformer.approxSizeMb)
-        assertTrue(zipformer.isTransducer)
+        val parakeet = ModelRegistry.getSpec("parakeet_tdt_ctc_110m")
+        assertNotNull(parakeet)
+        assertEquals("Parakeet", parakeet!!.shortName)
+        assertEquals(131, parakeet.approxSizeMb)
+        assertFalse(parakeet.isTransducer)
 
-        val whisper = ModelRegistry.getSpec("whisper_small_en")
+        val whisper = ModelRegistry.getSpec("whisper_base_en")
         assertNotNull(whisper)
-        assertEquals("Whisper", whisper!!.shortName)
-        assertEquals(240, whisper.approxSizeMb)
+        assertEquals("Whisper Base", whisper!!.shortName)
+        assertEquals(160, whisper.approxSizeMb)
         assertFalse(whisper.isTransducer)
 
+        assertNull(ModelRegistry.getSpec("zipformer_indian_en"))
+        assertNull(ModelRegistry.getSpec("whisper_small_en"))
         assertNull(ModelRegistry.getSpec("parakeet_tdt"))
         assertNull(ModelRegistry.getSpec("moonshine_v2_small"))
         assertNull(ModelRegistry.getSpec("sensevoice_small"))
@@ -69,38 +75,36 @@ class ModelRegistryTest {
 
     @Test
     fun pickFallbackModelIdPrefersDefaultWhenAvailable() {
-        val installed = listOf("whisper_small_en", "tinyasr_en", "zipformer_indian_en")
-        assertEquals("tinyasr_en", ModelRegistry.pickFallbackModelId(installed, "whisper_small_en"))
+        val installed = listOf("whisper_base_en", "tinyasr_en", "parakeet_tdt_ctc_110m")
+        assertEquals("tinyasr_en", ModelRegistry.pickFallbackModelId(installed, "whisper_base_en"))
     }
 
     @Test
     fun pickFallbackModelIdFallsBackInRegistryOrderWhenDefaultExcluded() {
-        val installed = listOf("whisper_small_en", "zipformer_indian_en", "tinyasr_en")
-        assertEquals("zipformer_indian_en", ModelRegistry.pickFallbackModelId(installed, "tinyasr_en"))
+        val installed = listOf("whisper_base_en", "parakeet_tdt_ctc_110m", "tinyasr_en")
+        assertEquals("parakeet_tdt_ctc_110m", ModelRegistry.pickFallbackModelId(installed, "tinyasr_en"))
     }
 
     @Test
     fun pickFallbackModelIdReturnsNullWhenNoOtherModelsInstalled() {
-        assertNull(ModelRegistry.pickFallbackModelId(listOf("whisper_small_en"), "whisper_small_en"))
+        assertNull(ModelRegistry.pickFallbackModelId(listOf("whisper_base_en"), "whisper_base_en"))
         assertNull(ModelRegistry.pickFallbackModelId(emptyList(), "tinyasr_en"))
         assertNull(ModelRegistry.pickFallbackModelId(listOf(""), "tinyasr_en"))
     }
 
     @Test
     fun hasRequiredFilesInDirRejectsEmptyFilesAndValidatesPatterns() {
-        val spec = ModelRegistry.getSpec("zipformer_indian_en")!!
-        val modelDir = tempFolder.newFolder("zipformer")
+        val spec = ModelRegistry.getSpec("parakeet_tdt_ctc_110m")!!
+        val modelDir = tempFolder.newFolder("parakeet")
         assertFalse(ModelRegistry.hasRequiredFilesInDir(modelDir, spec))
 
         // Empty files must be rejected.
-        File(modelDir, "encoder.int8.onnx").createNewFile()
-        File(modelDir, "decoder.int8.onnx").writeBytes(byteArrayOf(1))
-        File(modelDir, "joiner.int8.onnx").writeBytes(byteArrayOf(1))
+        File(modelDir, "model.int8.onnx").createNewFile()
         File(modelDir, "tokens.txt").writeBytes(byteArrayOf(1))
         assertFalse(ModelRegistry.hasRequiredFilesInDir(modelDir, spec))
 
-        // Populating encoder makes the transducer install valid.
-        File(modelDir, "encoder.int8.onnx").writeBytes(byteArrayOf(1, 2, 3))
+        // Populating model makes the install valid.
+        File(modelDir, "model.int8.onnx").writeBytes(byteArrayOf(1, 2, 3))
         assertTrue(ModelRegistry.hasRequiredFilesInDir(modelDir, spec))
     }
 

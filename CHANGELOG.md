@@ -2,34 +2,35 @@
 
 All notable changes to **Helone** are documented in this file.
 
-## [1.5.0] — 2026-12-30
+## [1.6.0] — 2026-12-30
 
 ### Added
-- **Telegram TinyASR English (`arm64-v8a` Rust + NEON/dotprod)** as Helone's new default on-device ASR engine (`~32 MiB` INT4, `en-es-it-pt.tzf` + `silero_vad.onnx`), linked via `third_party/tinyasr_jni/helone_tinyasr_jni.c` into `app/src/main/jniLibs/arm64-v8a/libhelone_tinyasr.so`.
-- **`TinyAsrEngine.kt`** implementing `AsrBackend` with 16 kHz mono float32 PCM (`[-1.0f, 1.0f]`), **250 ms leading & trailing silence padding**, `tinyasr_set_threads(m, 4)` (with Snapdragon 888 big-core pinning helper), `beam = 4`, and built-in **context-phrase biasing** (`BitChord`, `Mochy`, `Mochi`, `Google Maps`, custom contact nicknames, and saved places).
-- **Single-file `.gz` + companion URL download support** in `ModelDownloadManager` for atomic installation of `en-es-it-pt.tzf` + `silero_vad.onnx`.
-- **Signed Release build pipeline** with `helone-release.jks` (gitignored), `keystore.properties` (gitignored), and expanded R8/ProGuard `-keep` rules for `TinyAsrEngine`, Sherpa-ONNX, RNNoise, Silero VAD, Services, Widgets, and Data models.
+- **Real-time live transcript readout** on the **Ride** screen (`RideScreen.kt`), showing `"Listening…"` while capturing and updating live as speech is transcribed.
+- **Pure-Kotlin adaptive noise suppression** in `HelmetAudioPreprocessor.kt` (150 Hz Butterworth HPF + adaptive noise-floor estimator + soft RMS noise gate + adaptive AGC + `tanh` soft limiter), controlled by the denoiser toggle with an inline **Info Box**.
+- **Earbud Triple-Tap Setup** step in `OnboardingScreen.kt` (skippable) and a dedicated row in `SettingsScreen.kt` opening Android's **Default Digital Assistant** settings with concise HeyMelody/OnePlus Buds instructions.
+- **`ParakeetCtcAsrBackend`** loading `parakeet_tdt_ctc_110m` (`OfflineNemoEncDecCtcModelConfig`) from downloadable storage.
+- **`-3 dBFS` peak normalization** (`normalizeForTinyAsr`, capped 8× gain) and `"Hey Helone"` / `"Hey Rider"` context biasing in `TinyAsrEngine.kt`.
 
 ### Changed
-- Tightened `ModelRegistry` to a complementary **3-model lineup**: **TinyASR English** (default, ~32 MiB), **Zipformer Indian-EN** (~68 MB, hotwords), and **Whisper Small EN** (~240 MB, heavy wind).
-- Updated `AsrBenchmarkRunner`, `ModelPackManager`, `HeloneSettings` (`AsrBackendType.TINYASR` default with automatic migration from `PARAKEET`), `OnboardingScreen`, `SettingsScreen`, and `DebugPipelineScreen` to reference TinyASR.
-- Updated `ModelRegistryTest` for the 3-model lineup.
-- Updated `.gitignore` to exclude `*.jks`, `*.keystore`, `keystore.properties`, `ui_backup_old/`, Rust `target/` directories, downloaded models, and `releases/*.apk`.
+- **Wired `TinyAsrEngine` directly into `SherpaSttEngine.kt`** as the active live default engine (previously fell through to bundled Whisper).
+- **Tightened 3-model `≤ 200 MB` lineup** (only **TinyASR English** bundled in APK; release APK shrunk from `281 MB` to **`127 MB`**):
+  1. **TinyASR English** (~36 MB, **bundled default**)
+  2. **Parakeet TDT-CTC 110M** (~131 MB, downloadable)
+  3. **Whisper Base EN** (~160 MB, downloadable)
+- **Simplified navigation to 2 tabs** (**Ride** | **Settings**) in `MainActivity.kt`.
+- **Auto Control is now always on automatically**; legacy saved model IDs migrate cleanly to `tinyasr_en` in `HeloneSettings.kt`.
+- **Dual wake phrases** (`"HEY HELONE"` + `"HEY RIDER"`) active and verified in `SherpaKwsEngine.kt`.
 
 ### Removed
-- Removed bloated/redundant ASR models from `ModelRegistry`, `AsrBackend`, `AsrBenchmarkRunner`, and `app/src/main/assets/`: **Parakeet TDT (640 MB)**, **Parakeet TDT-CTC 110M** bundled assets (`128 MB`), **Moonshine v2 Small**, and **SenseVoice-Small**.
+- Removed the **Record** tab from bottom navigation.
+- Removed **Advanced & Diagnostics**, the **Auto Control** toggle, and all 5 manual threshold sliders from `SettingsScreen.kt`.
+- Removed bundled **Whisper `stt/` assets (~157 MB)** from `app/src/main/assets/` (Whisper Base EN is now downloadable/uninstallable).
+- Removed `whisper_small_en` (240 MB) and `zipformer_indian_en` from `ModelRegistry.kt`.
+
+> Prefer the previous full-settings layout with the Record tab and manual controls? Download **[Helone v1.5.0](https://github.com/AkshuDevelop/Helone/releases/tag/v1.5.0)**.
+
+## [1.5.0] — 2026-12-30
+- Integrated Telegram TinyASR English (`arm64-v8a` Rust+NEON), pruned Parakeet TDT (640 MB) / Moonshine / SenseVoice, added signed release build pipeline and GitHub Release.
 
 ## [1.4.0] — 2026-12-21
-### Added
-- ASR Model Manager (`ModelRegistry`, `ModelDownloadManager`, `AsrModelManagerSheet`), `HotwordManager`, `AudioPaddingUtils`, and speech unit tests (`AudioPaddingUtilsTest`, `ModelRegistryTest`).
-### Changed
-- Upgraded `SherpaSttEngine`, `AsrBenchmarkRunner`, `BluetoothAudioRouter`, `AgentNotificationListener`, `VoiceAgentForegroundService`, `SettingsScreen`, and `MainActivity`.
-
-## [1.3.2] — 2026-12-19
-- Finishing touches and UI/pipeline polish.
-
-## [1.3.1] — 2026-12-19
-- Tarmac Dark `README.md` and cropped app-only screenshot gallery.
-
-## [1.3.0] — 2026-12-18
-- 3-step first-run `OnboardingScreen`, translucent multi-size glass widgets (`Compact Pill`, `4×1 Wide`, `2×2 Card`), and subtle non-bouncy Material 3 Expressive animations.
+- ASR Model Manager, `HotwordManager`, `AudioPaddingUtils`, speech unit tests, and Bluetooth/STT pipeline upgrades.
