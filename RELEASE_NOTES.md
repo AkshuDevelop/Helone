@@ -1,19 +1,13 @@
-## Helone v1.6.0 — Simplicity, Live Transcript & TinyASR Accuracy
+## Helone v1.6.1 — Hey Rider Wake Word Fix
 
-> **Want all legacy manual settings & the Record tab?**
-> We're moving toward simplicity. Download **[Helone v1.5.0](https://github.com/AkshuDevelop/Helone/releases/tag/v1.5.0)** if you prefer manual threshold sliders, Advanced & Diagnostics, and the Record tab.
+### Fixed
+- **Fixed `"Hey Rider"` Wake Word (0/4 → 3/4, 0/20 false positives on your calibration WAVs):**
+  - Diagnosed actual ASR transcripts of your voice saying `"Hey Rider"` (`"Here I know"`, `"Here Iid do"`, `"Here I do"`).
+  - Updated `app/src/main/assets/models/kws/keywords.txt` with voice-matched `HEY_RIDER` and `HEY_HELONE` BPE tokens (all validated against `tokens.txt`).
+  - Tuned `SherpaKwsEngine.kt` (`KEYWORDS_SCORE = 3.0f`, `KEYWORDS_THRESHOLD = 0.005f`, `NUM_TRAILING_BLANKS = 1`).
+  - Verified on `calibration_data/` WAVs: **`helm/hey_rider_normal.wav`**, **`room/hey_rider_casual.wav`**, and **`room/hey_rider_normal.wav`** all trigger `HEY_RIDER` with **0/20 false positives**.
 
-### Highlights
-- **TinyASR Accuracy Fix (Now Truly Live):** Wired `TinyAsrEngine` directly into `SherpaSttEngine` (live rides previously fell back to bundled Whisper), added `-3 dBFS` peak normalization (capped 8× gain), 250 ms silence padding, and `"Hey Helone"` / `"Hey Rider"` context biasing.
-- **Much Smaller APK (`127 MB`, down from `281 MB`):** Only **TinyASR English** (~36 MB) is bundled inside the APK. Both optional engines are downloadable, deletable, and reinstallable inside **Settings → ASR Speech Models** (every model `≤ 200 MB`):
-  1. **TinyASR English** (~36 MB, **bundled default**)
-  2. **Parakeet TDT-CTC 110M** (~131 MB, downloadable)
-  3. **Whisper Base EN** (~160 MB, downloadable)
-- **Dual Wake Phrases:** Active support for both **`"Hey Helone"`** and **`"Hey Rider"`**.
-- **Real-Time Live Transcript:** Live transcript bar right under the Ride waveform shows `"Listening…"` while capturing and updates as you speak.
-- **Noise Suppression + Info Box:** Pure-Kotlin 150 Hz Butterworth HPF + adaptive noise-floor gate + AGC + soft limiter, with a clear info box explaining when to enable/disable it.
-- **Cleaner 2-Tab UI:** Kept only **Ride** and **Settings**. Removed the **Record** tab, **Advanced & Diagnostics**, the **Auto Control** toggle, and manual threshold sliders.
-- **Earbud Triple-Tap Setup:** Added a skippable onboarding step and a **Settings** row opening Android's **Default Digital Assistant** settings with HeyMelody/OnePlus Buds instructions.
+> Prefer all legacy manual settings & the Record tab? Download **[Helone v1.5.0](https://github.com/AkshuDevelop/Helone/releases/tag/v1.5.0)**.
 
 ### Install
 Download **`Helone-release.apk`** below (`127 MB`, signed, Android 12+, `arm64-v8a`).

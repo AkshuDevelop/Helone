@@ -442,8 +442,8 @@ class SherpaKwsEngine(
         private const val PCM_16_DIVISOR = 32_768.0f
         private const val KWS_NUM_THREADS = 2
         private const val MAX_ACTIVE_PATHS = 8
-        private const val KEYWORDS_SCORE = 2.0f
-        private const val KEYWORDS_THRESHOLD = 0.01f
-        private const val NUM_TRAILING_BLANKS = 2
+        private const val KEYWORDS_SCORE = 3.0f
+        private const val KEYWORDS_THRESHOLD = 0.005f
+        private const val NUM_TRAILING_BLANKS = 1
     }
 }
